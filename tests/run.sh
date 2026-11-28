@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (Milestone 1 + Milestone 2 + Milestone 3 + Milestone 4).
+# ZVUX acceptance tests (Milestone 1 + Milestone 2 + Milestone 3 + Milestone 4 + Milestone 5).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -42,10 +42,14 @@ expect_ok() {
 }
 
 expect_error() {
-    local name="$1" needle="$2"
+    local name="$1" needle="$2" target="${3:-elf}"
     local err_file="build/${name}.err"
 
-    "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "build/${name}.bin" >"$err_file" 2>&1
+    if [ "$target" = "pe" ]; then
+        "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "build/${name}.exe" -t pe >"$err_file" 2>&1
+    else
+        "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "build/${name}.bin" >"$err_file" 2>&1
+    fi
     local code=$?
     if [ "$code" -ne 0 ] && grep -Fq "$needle" "$err_file"; then
         echo "PASS $name -> diagnostic $(printf %q "$needle")"
@@ -82,6 +86,31 @@ expect_ok m4_result $'1\n0\n42\n1\n7\n9' 0
 expect_error m4_error_const_div     'division by zero in const expression'
 expect_error m4_error_result        'expected Result[T, E] type annotation'
 expect_error m4_error_result_value  'expected a Result value'
+
+expect_ok m5_syscalls  $'1\n1' 0
+expect_ok m5_fileio    $'1\n2\n0\n2\n19279\n0' 0
+
+expect_pe() {
+    local name="$1"
+    local exe="build/${name}.exe"
+    if ! "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "$exe" -t pe >"build/${name}.pe.compile" 2>&1; then
+        echo "FAIL PE compile: $name"
+        cat "build/${name}.pe.compile"
+        fail=$((fail+1))
+        return
+    fi
+    if python3 tests/check_pe.py "$exe" >"build/${name}.pe.out" 2>&1; then
+        echo "PASS $name -> PE32+ headers, imports and Win64 calls verified"
+        pass=$((pass+1))
+    else
+        echo "FAIL PE structure: $name"
+        cat "build/${name}.pe.out"
+        fail=$((fail+1))
+    fi
+}
+
+expect_pe m5_pe
+expect_error m5_error_pe_syscall 'syscall stdlib is Linux-only' pe
 
 echo "----"
 echo "passed=$pass failed=$fail"

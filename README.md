@@ -10,6 +10,7 @@
 > بوابة M2 اكتملت: `passed=11 failed=0`، ثم حصلت على موافقتك للانتقال إلى M3.
 > بوابة M3 اكتملت: `passed=15 failed=0`، ثم حصلت على موافقتك للانتقال إلى M4.
 > بوابة M4 الآن: `passed=22 failed=0`.
+> بوابة M5 الآن: `passed=26 failed=0`.
 
 ---
 
@@ -912,7 +913,7 @@ print(unwrap_err(e))   // 7
 
 ### 15.6 حدود صادقة وفخّ صغير مهم
 
-- كل برنامج `.zx` لسه **Linux x86-64 ELF64 فقط**؛ "كل الأنظمة" هدف M5+.
+- كل برنامج `.zx` كان **Linux x86-64 ELF64 فقط** حتى M4؛ من M5 بقى فيه هدف PE32+ كمان (قسم 16).
 - مفيش `match`، مفيش deep copy للـ Result، مفيش generic type checking حقيقي.
 - الـ arena بيزيد فقط؛ مفيش `free` ولا فحص تجاوز الـ 64 KiB.
 - مفيش فحص حدود للمصفوفات/الشرائح وقت التشغيل (زي M3).
@@ -962,3 +963,185 @@ printf 'let = 5\n' > /tmp/bad.zx
 ```bash
 ./build/zvux0 /tmp/bad.zx -o /tmp/bad.bin 2>&1 | sed -r 's/\x1B\[[0-9;]*[mK]//g'
 ```
+
+---
+
+## 16) Milestone 5: syscall stdlib كامل + هدف PE32+ (بالتفصيل، بالعربي)
+
+### 16.1 اللي اتضاف في M5 باختصار
+
+After M4 كنا نقدر نكتب لغة كاملة تقريباً، بس التفاعل مع النظام كان محدود جداً: `print` و`exit` بس. في M5 عملنا حاجتين كبيرتين:
+
+1. **stdlib للـ syscalls على Linux**: بقت تقدر تفتح ملفات، تقرأ، تكتب، تغلق، تعرف رقم العملية، تجيب الوقت، وتستدعي أي syscall مباشرة.
+2. **هدف PE32+**: المترجم بقى يطلّع ملف `.exe` لـ Windows x86-64 بصيغة PE32+، بجدول import حقيقي لـ `KERNEL32.DLL`، من غير libc أو runtime أو linker.
+
+مهم جداً: المترجم نفسه `build/zvux0` لسه **Linux x86-64** وبيتحكم فيه بالـ CLI. اللي اتغير هو **شكل الملف المُولَّد**.
+
+### 16.2-command line الجديد
+
+```bash
+./build/zvux0 input.zx -o output      # الافتراضي: ELF64 لـ Linux
+./build/zvux0 input.zx -o output -t elf
+./build/zvux0 input.zx -o output.exe -t pe
+```
+
+الترتيب بين `-o` و`-t` مش مهم. لو كتبت `-t` بدون `elf` أو `pe` هتطلع رسالة:
+
+```
+unknown target (use elf or pe)
+```
+
+لو حذفت `-o` هينشئ `a.out` في المجلد الحالي (زي M1–M4).
+
+### 16.3 دوال الـ syscalls على Linux
+
+كل الدوال دول **دوال مدمجة builtins**؛ مش محتاج تعرّفهم بـ `fn`. الدعوة بتاعة تعمل `syscall` مباشرة في الكود المولّد، مفيش ولا دالة C ورا الكواليس.
+
+| الدالة | المعنى | مثال |
+|---|---|---|
+| `write(fd, ptr, len)` | تكتب `len` بايت من الذاكرة على `fd` | `write(1, "hi", 2)` |
+| `read(fd, ptr, len)` | تقرأ `len` بايت في الذاكرة وترجع عدد البايتات | `read(0, &a, 2)` |
+| `open(path, flags)` | تفتح ملف؛ لو حذفت الـ mode بتاعه بيتعمل `0666` | `open("x.txt", 577)` |
+| `open(path, flags, mode)` | نفس اللي فوق بس بالـ mode صريح | `open("x.txt", 577, 420)` |
+| `close(fd)` | تغلق الملف | `close(fd);` |
+| `getpid()` | ترجع رقم العملية | `getpid()` |
+| `time()` | ترجع ثواني Unix من غير إضافات | `time()` |
+| `syscall(num, a1, a2, a3, a4, a5)` | syscall عام؛ `num` هو رقم الـ syscall | `syscall(39, 0, 0, 0, 0, 0)` |
+
+**فخّ صغير مهم:** الاستدعاء اللي مرجعه مش مستخدم لازم ينتهي بـ `;`، لأن الـ lexer بيشيل الـ newline. اكتب:
+
+```zvux
+close(fd);
+print(1)
+```
+
+ولو كتبت `close(fd)` والسطر اللي بعده `print(1)` من غير `;`، المترجم هيحاول يقرأ `print` كجزء من نفس الـ expression.
+
+مثال كامل يفتح ملف ويكتب فيه ويقرأ منه تاني:
+
+```zvux
+// Linux only: -t elf (الافتراضي)
+let a = [0, 0];
+let fd = open("build/demo.txt", 577)
+print(fd > 0)
+let n = write(fd, "OK", 2)
+print(n)
+let z = syscall(8, fd, 0, 0, 0, 0)   // lseek(fd, 0, SEEK_SET)
+print(z)
+let r = read(fd, &a, 2)
+print(r)
+close(fd);
+print(a[0])
+print(a[1])
+exit(0)
+```
+
+النتيجة المتوقعة:
+
+```
+1
+2
+0
+2
+19279
+0
+```
+
+`19279` هو `0x4B4F` يعني الحروف `O` و`K` جنب بعض في خانة واحدة من نوع `i64`. ده طبيعي لأن عناصر المصفوفة عندنا 8 بايت.
+
+### 16.4 ملاحظات صادقة عن الـ syscall stdlib
+
+- الأرقام المكتوبة لازم تكون **عشرية**؛ المترجم لسه مش بيقبل `0x241`. استخدم `577` بدل `0x241`, و`420` بدل `0x1B4` (`0644`).
+- `syscall(num, a1...a5)` بياخد **5 معاملات بس بعد رقم الـ syscall**، لأن حد الدوال عندنا 6 معاملات. ده بيغطي أغلب syscalls العملية.
+- القيم السالبة اللي بيرجعها الـ syscall (زي `-ENOENT`) بتظهر كعدد كبير موجب لأننا بنرجع `eax`_raw من غير تحويل لـ `Result`. لو عايز تختبر النجاح استخدم `> 0` أو `>= 0` حسب الـ syscall.
+- الـ builtins دول **Linux فقط**. لو جربت تعمل `-t pe` لبرنامج فيه `open` أو `getpid()` أو `syscall(...)` هتطلع رسالة واضحة:
+
+  ```
+  syscall stdlib is Linux-only; rebuild with -t elf
+  ```
+
+  ده متقصود عشان ما نولّدش برنامج Windows بيستدعي syscalls لينكس.
+
+### 16.5 PE32+ بالداخل: إيه اللي اتولّد بالظبط؟
+
+الملف `.exe` المولّد مش ELF ومفيش فيه محاكاة لينكس. هو PE32+ حقيقي بالمواصفات دي:
+
+- `Machine = 0x8664` (x86-64)، `Magic = 0x20B` (PE32+).
+- `ImageBase = 0x400000`،entry point RVA = `0x1000`.
+- اتنين sections:
+  - `.text` عند RVA `0x1000`، flag `CODE|EXECUTE|READ`.
+  - `.rdata` عند RVA `0x2000`، flag `INITIALIZED_DATA|READ`.
+- جدول import واحد لـ `KERNEL32.DLL` فيه ثلاث دوال:
+  - `GetStdHandle(-11)` عشان نجيب مقبض stdout مرة واحدة في الـ entry.
+  - `WriteFile` عشان `print` (نص وأرقام).
+  - `ExitProcess` عشان `exit(...)`.
+- البيانات والـ arena بتاع `alloc` موجودة عند `0x402000`؛ مؤشر الـ heap في أول 512 بايت محجوزين لجدول الـ import.
+- كل الـ calls للـ WinAPI بتيجي على شكل `call [0x402000/0x402008/0x402010]` يعني IAT مباشرة، مش `printf` ولا libc.
+
+**الصدق المهم:** إحنا على جهاز لينكس، فمش قادرين نشغّل الـ `.exe` هنا. اللي اتأكد منه هو **التركيب** كله: الـ headers، الـ sections، الـ import descriptors، أسماء الدوال، وعناوين الـ IAT داخل الكود. الاختبار الحقيقي على Windows لسه مطلوب منك في البيت (قسم 16.7).
+
+### 16.6 مثال PE جاهز
+
+```zvux
+// zvux_pe_demo.zx
+print("zvux-pe")
+print(7)
+let p = alloc_zero(8);
+*p = 9
+print(*p)
+exit(0)
+```
+
+```bash
+./build/zvux0 zvux_pe_demo.zx -o zvux_pe_demo.exe -t pe
+python3 tests/check_pe.py zvux_pe_demo.exe
+```
+
+المتوقع من السكربت:
+
+```
+PE32+ structure OK: zvux_pe_demo.exe bytes: ...
+```
+
+وعلى Windows (بعد ما تنقل الملف) المتوقع إنه يطبع:
+
+```
+zvux-pe
+7
+9
+```
+
+### 16.7 الاختبارات وأوامر التفقد
+
+```bash
+cd Zvux
+make clean && make && make test      # لازم ينتهي بـ passed=26 failed=0
+```
+
+الاختبارات الجديدة:
+
+- `m5_syscalls`: بيتأكد إن `getpid()` و`syscall(39, ...)` شغالين.
+- `m5_fileio`: بيفتح ملف، يكتب `OK`, يرجّع مؤشر الملف بـ `lseek`, يقرأ، ويقفل.
+- `m5_pe`: بيفحص هيكل PE32+ وجدول الـ import و calls.
+- `m5_error_pe_syscall`: بيتأكد إن builtins اللينكس مرفوضة في هدف PE برسالة واضحة.
+
+أوامر إضافية:
+
+```bash
+make inspect-m5                  # readelf للـ ELF + check_pe.py للـ exe
+readelf -d build/m5_fileio       # There is no dynamic section in this file.
+ldd build/m5_fileio              # not a dynamic executable
+```
+
+### 16.8 ليه مفيش TODO أو stub هنا؟
+
+- كل دالة builtin ليها مسار emit حقيقي، حتى لو اتنفّذت في سطر واحد (`mov eax, nr; syscall`).
+- `write_zeros` بتاعة PE بتكتب فعلًا بايتات padding على القرص، مش مجرد رقم في الـ header.
+- جدول الـ import مكتوب فعلياً في الـ data image؛ مش مجرد تعليق أو مساحة فاضية.
+- لو حاجة مش مدعومة (syscalls على PE، hex literals، أكتر من 6 معاملات) المترجم **بيقول كده صراحة** بدل ما يولّد برنامج مكسور.
+
+### 16.9 اللي لسه ورانا (M6)
+
+- self-hosting: إن Zvux يترجم نسخته بنفسه بدل Stage-0 assembly.
+- تحسينات لغوية: `match`، deep copy للـ Result، hex literals، فحص حدود المصفوفات، و short-circuit لـ `&&`/`||`.
+- تشغيل الـ PE فعلياً على Windows وتأكيد نتيجة `print` هناك.

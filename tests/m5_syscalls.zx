@@ -1,0 +1,3 @@
+print(getpid() > 0)
+print(syscall(39, 0, 0, 0, 0, 0) > 0)
+exit(0)

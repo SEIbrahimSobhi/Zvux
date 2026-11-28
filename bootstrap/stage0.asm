@@ -135,6 +135,9 @@ phdr2:
 %define G_CONST_COUNT  G_BASE+856
 %define G_LET_TYPED    G_BASE+864
 %define G_CONST_HASH   G_BASE+872
+%define G_TARGET       G_BASE+880
+%define G_DATA_VADDR   G_BASE+888
+%define G_HEAP_OFFSET  G_BASE+896
 
 ; Token layout: 32 bytes
 %define TK_KIND        0               ; u64
@@ -223,6 +226,13 @@ phdr2:
 %define HASH_LEN       0x12726a191dcc2b4c
 %define HASH_CONST     0x65c9718e19e3df34
 %define HASH_NULL      0x5b9bc4ba528108e4
+%define HASH_WRITE     0xb93a12b0d06caefc
+%define HASH_READ      0x4ce6531fbfddd605
+%define HASH_OPEN      0xf84f97b4633670e9
+%define HASH_CLOSE     0x9ec2699513c0f9c3
+%define HASH_GETPID    0xfa53d71e58427c00
+%define HASH_TIME      0x1e5485ef2e9f9384
+%define HASH_SYSCALL   0x5d8b55f60b2507ba
 
 ; Patch entry: 24 bytes
 %define P_IMM          0               ; u64 code offset of rel32 immediate
@@ -242,6 +252,23 @@ phdr2:
 %define LBL_ALLOC_ZERO 10
 
 %define DATA_VADDR     0x401000
+%define TARGET_ELF     0
+%define TARGET_PE      1
+
+; Fixed data offsets used by the PE32+ import table (kept out of string data).
+%define PE_RVA_CODE    0x1000
+%define PE_RVA_DATA    0x2000
+%define PE_IAT_GETSTD  0
+%define PE_IAT_WRITE   8
+%define PE_IAT_EXIT    16
+%define PE_STDOUT_SLOT 24
+%define PE_OFT         32
+%define PE_HINT_GETSTD 64
+%define PE_HINT_WRITE  80
+%define PE_HINT_EXIT   92
+%define PE_DLLNAME     192
+%define PE_IMPORT_DESC 128
+%define PE_HEAP        512
 
 ; ---------------------------------------------------------------------------
 ; Emitter macros -- these emit bytes into the generated program's CODE buffer
@@ -309,33 +336,104 @@ stage0_main:
     ja mmap_failed
     mov r15, rax                        ; r15 = arena base (never clobbered)
 
-    ; data image: the first 8 bytes hold the generated program's heap pointer
-    mov qword [r15+G_DATA_LEN], 8
-
     ; --- recover argc/argv saved in callee-saved registers by _start ---------
     mov rdi, r12                        ; argc
     mov rsi, r13                        ; argv
     mov [r15+G_ARGV], rsi
     mov [r15+G_ARGC], rdi
 
-    ; --- parse CLI: zvux0 input.zx [-o output] ------------------------------
-    cmp rdi, 2
-    jb usage_error
-    mov rax, [rsi+8]                    ; argv[1]
-    mov [r15+G_IN], rax
+    ; --- parse CLI: zvux0 input.zx [-o output] [-t elf|pe] ------------------
     lea rax, [default_out]
     mov [r15+G_OUT], rax
-    cmp rdi, 4
-    jb args_ready
-    mov rdi, [rsi+16]                   ; argv[2]
+    mov qword [r15+G_IN], 0
+    mov qword [r15+G_TARGET], TARGET_ELF
+    mov r11, [r15+G_ARGC]
+    mov r12, [r15+G_ARGV]
+    xor r10, r10                        ; argv index
+.cli_loop:
+    inc r10
+    cmp r10, r11
+    jge .cli_done
+    mov rax, r10
+    shl rax, 3
+    add rax, r12
+    mov rbx, [rax]                      ; current argument
+    cmp byte [rbx], '-'
+    jne .cli_input
+    mov rdi, rbx
     lea rsi, [dash_o]
     call strcmp
     test rax, rax
-    jnz args_ready
-    mov rdi, [r15+G_ARGV]
-    mov rax, [rdi+24]                   ; argv[3]
+    jz .cli_out
+    mov rdi, rbx
+    lea rsi, [dash_t]
+    call strcmp
+    test rax, rax
+    jz .cli_target
+    jmp usage_error
+.cli_input:
+    cmp qword [r15+G_IN], 0
+    jne usage_error
+    mov [r15+G_IN], rbx
+    jmp .cli_loop
+.cli_out:
+    inc r10
+    cmp r10, r11
+    jge usage_error
+    mov rax, r10
+    shl rax, 3
+    add rax, r12
+    mov rax, [rax]
     mov [r15+G_OUT], rax
-args_ready:
+    jmp .cli_loop
+.cli_target:
+    inc r10
+    cmp r10, r11
+    jge usage_error
+    mov rax, r10
+    shl rax, 3
+    add rax, r12
+    mov rbx, [rax]                      ; "elf" or "pe"
+    mov rdi, rbx
+    lea rsi, [target_elf]
+    call strcmp
+    test rax, rax
+    jz .cli_elf
+    mov rdi, rbx
+    lea rsi, [target_pe]
+    call strcmp
+    test rax, rax
+    jz .cli_pe
+    mov rbx, msg_target
+    mov r12, msg_target.len
+    call fatal
+.cli_elf:
+    mov qword [r15+G_TARGET], TARGET_ELF
+    jmp .cli_loop
+.cli_pe:
+    mov qword [r15+G_TARGET], TARGET_PE
+    jmp .cli_loop
+.cli_done:
+    cmp qword [r15+G_IN], 0
+    je usage_error
+
+    ; Target-dependent data layout. ELF keeps the old 0x401000/offset-0 layout;
+    ; PE puts data at 0x402000 and reserves 512 bytes for the import table.
+    cmp qword [r15+G_TARGET], TARGET_PE
+    jne .layout_elf
+    mov qword [r15+G_DATA_VADDR], 0x402000
+    mov qword [r15+G_HEAP_OFFSET], PE_HEAP
+    mov qword [r15+G_DATA_LEN], PE_HEAP+8
+    jmp .layout_ready
+.layout_elf:
+    mov qword [r15+G_DATA_VADDR], DATA_VADDR
+    mov qword [r15+G_HEAP_OFFSET], 0
+    mov qword [r15+G_DATA_LEN], 8
+.layout_ready:
+    cmp qword [r15+G_TARGET], TARGET_PE
+    jne .no_pe_data
+    call init_pe_data
+.no_pe_data:
 
     ; --- read source file ---------------------------------------------------
     mov rdi, [r15+G_IN]
@@ -383,6 +481,8 @@ args_ready:
     ;   48 89 c7        mov rdi,rax
     ;   b8 3c000000     mov eax,60
     ;   0f 05           syscall
+    cmp qword [r15+G_TARGET], TARGET_PE
+    je .entry_pe
     EB 0xE8
     E4 0
     mov rax, LBL_MAIN
@@ -395,8 +495,12 @@ args_ready:
     E4 60
     EB 0x0F
     EB 0x05
+    jmp .entry_done
+.entry_pe:
+    call emit_pe_entry
+.entry_done:
 
-    ; main prologue: push rbp / mov rbp,rsp / sub rsp,0x100 (32 locals)
+    ; main prologue: push rbp / mov rbp,rsp / sub rsp (32 locals)
     mov rax, LBL_MAIN
     call set_label
     EB 0x55
@@ -406,7 +510,12 @@ args_ready:
     EB 0x48
     EB 0x81
     EB 0xEC
-    E4 0x100
+    mov eax, 0x100
+    cmp qword [r15+G_TARGET], TARGET_PE
+    jne .prologue_ok
+    mov eax, 0x108                      ; keep Win64 calls 16-byte aligned
+.prologue_ok:
+    E4 eax
 
     mov qword [r15+G_SYM_COUNT], 0
     mov qword [r15+G_SLOT_COUNT], 0
@@ -1075,18 +1184,87 @@ emit_qword:                             ; rax = 8-byte immediate
     add qword [r15+G_CODE_LEN], 8
     ret
 
-emit_heap_load:                         ; mov rax,[DATA_VADDR] (moffs64)
+emit_moffs_load_rax:                    ; rax=data offset -> mov rax,[vaddr+offset]
+    add rax, [r15+G_DATA_VADDR]
+    mov rcx, rax
     EB 0x48
     EB 0xA1
-    mov rax, DATA_VADDR
+    mov eax, ecx
     call emit_qword
     ret
 
-emit_heap_store:                        ; mov [DATA_VADDR],rax (moffs64)
+emit_moffs_store_rax:                   ; rax=data offset -> mov [vaddr+offset],rax
+    add rax, [r15+G_DATA_VADDR]
+    mov rcx, rax
     EB 0x48
     EB 0xA3
-    mov rax, DATA_VADDR
+    mov eax, ecx
     call emit_qword
+    ret
+
+emit_moffs_load_rcx:                    ; rax=data offset -> mov rcx,[vaddr+offset]
+    add rax, [r15+G_DATA_VADDR]
+    mov rcx, rax
+    EB 0x48
+    EB 0x8B
+    EB 0x0C
+    EB 0x25
+    mov eax, ecx
+    call emit_dword
+    ret
+
+emit_call_iat:                          ; rax=data offset -> call qword [vaddr+offset]
+    add rax, [r15+G_DATA_VADDR]
+    mov rcx, rax
+    EB 0xFF
+    EB 0x14
+    EB 0x25
+    mov eax, ecx
+    call emit_dword
+    ret
+
+emit_syscall:                           ; eax=syscall number -> mov eax,imm32 + syscall
+    mov ecx, eax
+    EB 0xB8
+    mov eax, ecx
+    call emit_dword
+    EB 0x0F
+    EB 0x05
+    ret
+
+emit_syscall_generic:                   ; syscall(num,a1..a5) already in registers
+    EB 0x89
+    EB 0xF8                             ; mov eax,edi
+    EB 0x48
+    EB 0x89
+    EB 0xF7                             ; mov rdi,rsi
+    EB 0x48
+    EB 0x89
+    EB 0xD6                             ; mov rsi,rdx
+    EB 0x48
+    EB 0x89
+    EB 0xCA                             ; mov rdx,rcx
+    EB 0x4D
+    EB 0x89
+    EB 0xC2                             ; mov r10,r8
+    EB 0x4D
+    EB 0x89
+    EB 0xC8                             ; mov r8,r9
+    EB 0x45
+    EB 0x31
+    EB 0xC9                             ; xor r9d,r9d
+    EB 0x0F
+    EB 0x05                             ; syscall
+    ret
+
+emit_heap_load:                         ; mov rax,[heap pointer slot]
+    mov rax, [r15+G_HEAP_OFFSET]
+    call emit_moffs_load_rax
+    ret
+
+emit_heap_store:                        ; mov [heap pointer slot],rax
+    mov rax, [r15+G_HEAP_OFFSET]
+    call emit_moffs_store_rax
     ret
 
 ; ---- small x86-64 instruction helpers used by M3 ---------------------------
@@ -1248,7 +1426,7 @@ align_data_16:
     ret
 
 emit_data_addr:                          ; rax = data offset -> emit mov eax,addr32
-    add rax, 0x401000
+    add rax, [r15+G_DATA_VADDR]
     mov rcx, rax
     EB 0xB8
     mov eax, ecx
@@ -1711,7 +1889,11 @@ parse_statement:
     je .assign
     cmp qword [r13+32+TK_KIND], TK_DOT
     je .assign
-    jmp .bad
+    jmp .expr_stmt                      ; bare call, e.g. close(fd)
+.expr_stmt:
+    call parse_expr                     ; value lands in generated eax
+    EB 0x58                             ; pop rax -- discard it
+    jmp .tail
 .let:
     call parse_let
     jmp .tail
@@ -2213,12 +2395,7 @@ parse_exit:
     call parse_expr
     mov rax, TK_RPAREN
     call expect
-    EB 0x89                             ; mov edi,eax
-    EB 0xC7
-    EB 0xB8
-    E4 60
-    EB 0x0F
-    EB 0x05
+    call emit_process_exit
     ret
 
 ; Pratt expression parser. r12d = minimum precedence.
@@ -3068,6 +3245,37 @@ parse_primary:
     EB 0x5F                             ; pop rdi
 .do_call:
     mov rax, [rsp+8]                    ; function hash saved at entry
+    cmp qword [r15+G_TARGET], TARGET_PE
+    jne .check_builtins
+    cmp rax, [hash_write]
+    je .pe_builtin_error
+    cmp rax, [hash_read]
+    je .pe_builtin_error
+    cmp rax, [hash_open]
+    je .pe_builtin_error
+    cmp rax, [hash_close]
+    je .pe_builtin_error
+    cmp rax, [hash_getpid]
+    je .pe_builtin_error
+    cmp rax, [hash_time]
+    je .pe_builtin_error
+    cmp rax, [hash_syscall]
+    je .pe_builtin_error
+.check_builtins:
+    cmp rax, [hash_write]
+    je .sys_write
+    cmp rax, [hash_read]
+    je .sys_read
+    cmp rax, [hash_open]
+    je .sys_open
+    cmp rax, [hash_close]
+    je .sys_close
+    cmp rax, [hash_getpid]
+    je .sys_getpid
+    cmp rax, [hash_time]
+    je .sys_time
+    cmp rax, [hash_syscall]
+    je .sys_generic
     call find_func
     cmp rax, -1
     jne .known
@@ -3210,6 +3418,46 @@ parse_primary:
     mov qword [r15+G_EXPR_TYPE], TY_PTR
     mov qword [r15+G_EXPR_AUX], TY_INT
     ret
+.sys_write:
+    mov eax, 1
+    call emit_syscall
+    jmp .sys_done
+.sys_read:
+    mov eax, 0
+    call emit_syscall
+    jmp .sys_done
+.sys_open:
+    cmp qword [rsp], 2                  ; default mode = 0666 if omitted
+    jne .sys_open_go
+    EB 0xBA
+    E4 0x1B6                            ; mov edx,0666
+.sys_open_go:
+    mov eax, 2
+    call emit_syscall
+    jmp .sys_done
+.sys_close:
+    mov eax, 3
+    call emit_syscall
+    jmp .sys_done
+.sys_getpid:
+    mov eax, 39
+    call emit_syscall
+    jmp .sys_done
+.sys_time:
+    mov eax, 201
+    call emit_syscall
+    jmp .sys_done
+.sys_generic:
+    call emit_syscall_generic
+    jmp .sys_done
+.sys_done:
+    add rsp, 16
+    call set_int_type
+    ret
+.pe_builtin_error:
+    mov rbx, msg_pe_syscall
+    mov r12, msg_pe_syscall.len
+    call fatal
 .too_many_args:
     mov rbx, msg_args
     mov r12, msg_args.len
@@ -3495,6 +3743,126 @@ add_sym:                                ; rax=hash, rcx=type, rdx=aux -> disp
 ; ---------------------------------------------------------------------------
 ; print(int) routine emitted into generated code
 ; ---------------------------------------------------------------------------
+emit_windows_write_call:                ; generated rsi=buffer, rdx=len -> WriteFile(stdout,...)
+    EB 0x48
+    EB 0x83
+    EB 0xEC
+    EB 0x30                             ; sub rsp,48 (shadow + one stack arg, 16-byte aligned)
+    mov rax, PE_STDOUT_SLOT
+    call emit_moffs_load_rcx            ; mov rcx,[stdout handle]
+    EB 0x49
+    EB 0x89
+    EB 0xD0                             ; mov r8,rdx
+    EB 0x48
+    EB 0x89
+    EB 0xF2                             ; mov rdx,rsi
+    EB 0x45
+    EB 0x31
+    EB 0xC9                             ; xor r9d,r9d
+    EB 0x48
+    EB 0xC7
+    EB 0x44
+    EB 0x24
+    EB 0x20
+    EB 0
+    EB 0
+    EB 0
+    EB 0
+    EB 0
+    EB 0
+    EB 0
+    EB 0
+    mov rax, PE_IAT_WRITE
+    call emit_call_iat
+    EB 0x48
+    EB 0x83
+    EB 0xC4
+    EB 0x30                             ; add rsp,48
+    ret
+
+init_pe_data:                           ; fill the PE import structures in the data image
+    lea rdi, [r15+ARENA_DATA]
+    xor eax, eax
+    mov rcx, PE_HEAP
+    rep stosb                           ; clear IAT, stdout slot, OFT, hints, descriptor
+
+    lea rdi, [r15+ARENA_DATA+PE_HINT_GETSTD+2]
+    lea rsi, [pe_name_getstd]
+    mov rcx, pe_name_getstd.len
+    call memcpy
+    lea rdi, [r15+ARENA_DATA+PE_HINT_WRITE+2]
+    lea rsi, [pe_name_write]
+    mov rcx, pe_name_write.len
+    call memcpy
+    lea rdi, [r15+ARENA_DATA+PE_HINT_EXIT+2]
+    lea rsi, [pe_name_exit]
+    mov rcx, pe_name_exit.len
+    call memcpy
+    lea rdi, [r15+ARENA_DATA+PE_DLLNAME]
+    lea rsi, [pe_dll_name]
+    mov rcx, pe_dll_name.len
+    call memcpy
+
+    mov qword [r15+ARENA_DATA+PE_IAT_GETSTD], PE_RVA_DATA+PE_HINT_GETSTD
+    mov qword [r15+ARENA_DATA+PE_IAT_WRITE],  PE_RVA_DATA+PE_HINT_WRITE
+    mov qword [r15+ARENA_DATA+PE_IAT_EXIT],   PE_RVA_DATA+PE_HINT_EXIT
+    mov qword [r15+ARENA_DATA+PE_OFT],        PE_RVA_DATA+PE_HINT_GETSTD
+    mov qword [r15+ARENA_DATA+PE_OFT+8],      PE_RVA_DATA+PE_HINT_WRITE
+    mov qword [r15+ARENA_DATA+PE_OFT+16],     PE_RVA_DATA+PE_HINT_EXIT
+
+    mov dword [r15+ARENA_DATA+PE_IMPORT_DESC],      PE_RVA_DATA+PE_OFT
+    mov dword [r15+ARENA_DATA+PE_IMPORT_DESC+16],   PE_RVA_DATA+PE_DLLNAME
+    mov dword [r15+ARENA_DATA+PE_IMPORT_DESC+20],   PE_RVA_DATA+PE_IAT_GETSTD
+    ret
+
+emit_process_exit:                      ; generated eax = exit code
+    cmp qword [r15+G_TARGET], TARGET_PE
+    je .pe
+    EB 0x89
+    EB 0xC7                             ; mov edi,eax
+    EB 0xB8
+    E4 60
+    EB 0x0F
+    EB 0x05                             ; syscall
+    ret
+.pe:
+    EB 0x48
+    EB 0x83
+    EB 0xEC
+    EB 0x20                             ; sub rsp,32 (shadow space)
+    EB 0x89
+    EB 0xC1                             ; mov ecx,eax
+    mov rax, PE_IAT_EXIT
+    call emit_call_iat
+    EB 0x48
+    EB 0x83
+    EB 0xC4
+    EB 0x20                             ; add rsp,32
+    ret
+
+emit_pe_entry:                          ; obtain stdout handle, call main, ExitProcess
+    EB 0x48
+    EB 0x83
+    EB 0xEC
+    EB 0x28                             ; sub rsp,40
+    EB 0xB9
+    E4 0xFFFFFFF5                       ; mov ecx,STD_OUTPUT_HANDLE (-11)
+    mov rax, PE_IAT_GETSTD
+    call emit_call_iat
+    mov rax, PE_STDOUT_SLOT
+    call emit_moffs_store_rax
+    EB 0x48
+    EB 0x83
+    EB 0xC4
+    EB 0x28                             ; add rsp,40
+    EB 0xE8
+    E4 0
+    mov rax, LBL_MAIN
+    xor rcx, rcx
+    call add_patch
+    call emit_process_exit
+    ret
+
 emit_print_routine:
     EB 0x55                             ; push rbp
     EB 0x48
@@ -3614,12 +3982,19 @@ emit_print_routine:
     EB 0x83
     EB 0xC2
     EB 0x01                             ; add rdx,1 (include '\n')
+    cmp qword [r15+G_TARGET], TARGET_PE
+    je .int_pe_write
     EB 0xBF
     E4 1                                ; mov edi,1
     EB 0xB8
     E4 1                                ; mov eax,1 (sys_write)
     EB 0x0F
     EB 0x05                             ; syscall
+    EB 0xC9                             ; leave
+    EB 0xC3                             ; ret
+    ret
+.int_pe_write:
+    call emit_windows_write_call
     EB 0xC9                             ; leave
     EB 0xC3                             ; ret
     ret
@@ -3656,6 +4031,8 @@ emit_print_str_routine:
     EB 0x8B
     EB 0x55
     EB 0xF0                             ; mov rdx,[rbp-16]
+    cmp qword [r15+G_TARGET], TARGET_PE
+    je .str_pe_write
     EB 0xBF
     E4 1                                ; mov edi,1
     EB 0xB8
@@ -3674,6 +4051,18 @@ emit_print_str_routine:
     E4 1                                ; mov eax,1
     EB 0x0F
     EB 0x05                             ; syscall
+    EB 0xC9                             ; leave
+    EB 0xC3                             ; ret
+    ret
+.str_pe_write:
+    call emit_windows_write_call        ; the string
+    EB 0x48
+    EB 0x8D
+    EB 0x75
+    EB 0xE8                             ; lea rsi,[rbp-24]
+    EB 0xBA
+    E4 1                                ; mov edx,1
+    call emit_windows_write_call        ; the newline
     EB 0xC9                             ; leave
     EB 0xC3                             ; ret
     ret
@@ -3755,7 +4144,159 @@ emit_alloc_zero_routine:
 ; ===========================================================================
 ; ELF WRITER (for the program generated from .zx)
 ; ===========================================================================
+write_zeros:                            ; edi=fd, rcx=byte count -- write zeros from zero_page
+.loop:
+    test rcx, rcx
+    jz .done
+    mov r14, 4096
+    cmp rcx, r14
+    jae .go
+    mov r14, rcx
+.go:
+    mov edx, r14d
+    lea rsi, [zero_page]
+    mov eax, 1
+    syscall
+    sub rcx, r14
+    jmp .loop
+.done:
+    ret
+
+write_pe_output:
+    ; finalise the bump-pointer stored at the start of the PE data section
+    mov rax, [r15+G_DATA_LEN]
+    add rax, 15
+    and rax, ~15
+    add rax, [r15+G_DATA_VADDR]
+    mov [r15+ARENA_DATA+PE_HEAP], rax
+
+    ; clear the 512-byte header buffer
+    lea rdi, [r15+ARENA_ELF]
+    xor eax, eax
+    mov rcx, 0x200
+    rep stosb
+
+    mov word [r15+ARENA_ELF+0x0], 23117
+    mov dword [r15+ARENA_ELF+0x3c], 128
+    mov dword [r15+ARENA_ELF+0x80], 17744
+    mov word [r15+ARENA_ELF+0x84], 34404
+    mov word [r15+ARENA_ELF+0x86], 2
+    mov dword [r15+ARENA_ELF+0x88], 0
+    mov dword [r15+ARENA_ELF+0x8c], 0
+    mov dword [r15+ARENA_ELF+0x90], 0
+    mov word [r15+ARENA_ELF+0x94], 240
+    mov word [r15+ARENA_ELF+0x96], 34
+    mov word [r15+ARENA_ELF+0x98], 523
+    mov dword [r15+ARENA_ELF+0xa8], 4096
+    mov dword [r15+ARENA_ELF+0xac], 4096
+    mov qword [r15+ARENA_ELF+0xb0], 4194304
+    mov dword [r15+ARENA_ELF+0xb8], 4096
+    mov dword [r15+ARENA_ELF+0xbc], 512
+    mov word [r15+ARENA_ELF+0xc0], 6
+    mov word [r15+ARENA_ELF+0xc2], 0
+    mov word [r15+ARENA_ELF+0xc4], 0
+    mov word [r15+ARENA_ELF+0xc6], 0
+    mov word [r15+ARENA_ELF+0xc8], 6
+    mov word [r15+ARENA_ELF+0xca], 0
+    mov dword [r15+ARENA_ELF+0xcc], 0
+    mov dword [r15+ARENA_ELF+0xd0], 73728
+    mov dword [r15+ARENA_ELF+0xd4], 512
+    mov dword [r15+ARENA_ELF+0xd8], 0
+    mov word [r15+ARENA_ELF+0xdc], 3
+    mov word [r15+ARENA_ELF+0xde], 33120
+    mov qword [r15+ARENA_ELF+0xe0], 1048576
+    mov qword [r15+ARENA_ELF+0xe8], 4096
+    mov qword [r15+ARENA_ELF+0xf0], 1048576
+    mov qword [r15+ARENA_ELF+0xf8], 4096
+    mov dword [r15+ARENA_ELF+0x100], 0
+    mov dword [r15+ARENA_ELF+0x104], 16
+    mov dword [r15+ARENA_ELF+0x110], 8320
+    mov dword [r15+ARENA_ELF+0x114], 40
+    mov dword [r15+ARENA_ELF+0x194], 4096
+    mov dword [r15+ARENA_ELF+0x1ac], 1610612768
+    mov dword [r15+ARENA_ELF+0x1bc], 8192
+    mov dword [r15+ARENA_ELF+0x1d4], 1073741888
+
+    lea rdi, [r15+ARENA_ELF+0x188]
+    lea rsi, [pe_sec_text]
+    mov rcx, 8
+    call memcpy
+    lea rdi, [r15+ARENA_ELF+0x1B0]
+    lea rsi, [pe_sec_rdata]
+    mov rcx, 8
+    call memcpy
+
+    ; size-dependent fields
+    mov rbx, [r15+G_CODE_LEN]
+    lea rax, [rbx+0x1ff]
+    and rax, ~0x1ff
+    mov r8, rax                         ; aligned .text raw size
+    mov r9, r8
+    sub r9, rbx                         ; .text padding
+    mov r10, [r15+G_DATA_LEN]
+    lea rax, [r10+0x1ff]
+    and rax, ~0x1ff
+    mov r11, rax                        ; aligned .rdata raw size
+    mov r12, r11
+    sub r12, r10                        ; .rdata padding
+
+    mov dword [r15+ARENA_ELF+0x9c], r8d
+    mov dword [r15+ARENA_ELF+0xa0], r11d
+    mov dword [r15+ARENA_ELF+0x188+8], ebx
+    mov dword [r15+ARENA_ELF+0x188+16], r8d
+    mov dword [r15+ARENA_ELF+0x188+20], 0x200
+    mov dword [r15+ARENA_ELF+0x1B0+8], r10d
+    mov dword [r15+ARENA_ELF+0x1B0+16], r11d
+    lea rax, [r8+0x200]
+    mov dword [r15+ARENA_ELF+0x1B0+20], eax
+
+    mov rdi, [r15+G_OUT]
+    mov esi, 577                        ; O_WRONLY|O_CREAT|O_TRUNC
+    mov edx, 0x1B6                      ; 0666
+    mov eax, 2
+    syscall
+    cmp rax, -4095
+    ja pe_write_open_failed
+    mov r13, rax
+
+    mov edi, r13d
+    lea rsi, [r15+ARENA_ELF]
+    mov edx, 0x200
+    mov eax, 1
+    syscall
+
+    mov edi, r13d
+    lea rsi, [r15+ARENA_CODE]
+    mov edx, ebx
+    mov eax, 1
+    syscall
+    mov rcx, r9
+    call write_zeros
+
+    mov edi, r13d
+    lea rsi, [r15+ARENA_DATA]
+    mov edx, r10d
+    mov eax, 1
+    syscall
+    mov rcx, r12
+    call write_zeros
+
+    mov edi, r13d
+    mov eax, 3
+    syscall
+    ret
+
+pe_write_open_failed:
+    lea rbx, [msg_write]
+    mov r12, msg_write.len
+    jmp fatal
+
 write_output:
+    cmp qword [r15+G_TARGET], TARGET_PE
+    je write_pe_output
+    jmp write_elf_output
+
+write_elf_output:
     ; ---- finalise the data image: [0..7] is the bump-heap pointer ----------
     mov rax, [r15+G_DATA_LEN]
     add rax, 15
@@ -4166,9 +4707,30 @@ hash_unwrap_err:dq 0xceee8904521ffba6
 hash_alloc:     dq 0x69cf93bb73bb6a16
 hash_alloc_zero:dq 0xe92a03730b930a7d
 hash_result:    dq 0x890e983a7be64da4
+hash_write:     dq HASH_WRITE
+hash_read:      dq HASH_READ
+hash_open:      dq HASH_OPEN
+hash_close:     dq HASH_CLOSE
+hash_getpid:    dq HASH_GETPID
+hash_time:      dq HASH_TIME
+hash_syscall:   dq HASH_SYSCALL
 
 default_out:    db "a.out", 0
 dash_o:         db "-o", 0
+dash_t:         db "-t", 0
+target_elf:     db "elf", 0
+target_pe:      db "pe", 0
+
+pe_name_getstd: db "GetStdHandle", 0
+.len           equ $ - pe_name_getstd
+pe_name_write:  db "WriteFile", 0
+.len           equ $ - pe_name_write
+pe_name_exit:   db "ExitProcess", 0
+.len           equ $ - pe_name_exit
+pe_dll_name:    db "KERNEL32.DLL", 0
+.len           equ $ - pe_dll_name
+pe_sec_text:    db ".text", 0, 0, 0
+pe_sec_rdata:   db ".rdata", 0, 0
 
 msg_prefix:     db "zvux0: error at line "
 .len           equ $ - msg_prefix
@@ -4226,6 +4788,10 @@ msg_unknown_var: db "unknown variable"
 .len           equ $ - msg_unknown_var
 msg_too_many:   db "too many variables (limit: 32)"
 .len           equ $ - msg_too_many
+msg_target:     db "unknown target (use elf or pe)"
+.len           equ $ - msg_target
+msg_pe_syscall: db "syscall stdlib is Linux-only; rebuild with -t elf"
+.len           equ $ - msg_pe_syscall
 msg_unknown:    db "unknown token"
 .len           equ $ - msg_unknown
 msg_const_name: db "expected identifier after const"

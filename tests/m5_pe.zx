@@ -1,0 +1,7 @@
+// M5: PE32+ codegen (the runner validates the headers and import table).
+print("zvux-pe")
+print(7)
+let p = alloc_zero(8);
+*p = 9
+print(*p)
+exit(0)

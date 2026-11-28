@@ -1,0 +1,3 @@
+let x = getpid()
+print(x)
+exit(0)

@@ -1,4 +1,4 @@
-# ZVUX Milestone 4 build file (M1 + M2 + M3 regressions included)
+# ZVUX Milestone 5 build file (M1-M4 regressions included)
 # On x86-64 Kali: everything runs natively.
 # On other hosts (e.g. this ARM64 sandbox): qemu-user-static is used for tests.
 
@@ -9,7 +9,7 @@ else
 RUN := qemu-x86_64-static
 endif
 
-.PHONY: all test inspect inspect-m2 inspect-m3 inspect-m4 clean
+.PHONY: all test inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 clean
 
 all: build/zvux0
 
@@ -61,6 +61,17 @@ inspect-m4: build/m4_result
 
 build/m4_result: build/zvux0 tests/m4_result.zx
 	$(RUN) ./build/zvux0 tests/m4_result.zx -o build/m4_result
+
+inspect-m5: build/m5_fileio build/m5_pe.exe
+	readelf -h -l build/m5_fileio
+	readelf -d build/m5_fileio
+	python3 tests/check_pe.py build/m5_pe.exe
+
+build/m5_fileio: build/zvux0 tests/m5_fileio.zx
+	$(RUN) ./build/zvux0 tests/m5_fileio.zx -o build/m5_fileio
+
+build/m5_pe.exe: build/zvux0 tests/m5_pe.zx
+	$(RUN) ./build/zvux0 tests/m5_pe.zx -o build/m5_pe.exe -t pe
 
 clean:
 	rm -rf build

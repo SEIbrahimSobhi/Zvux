@@ -1,0 +1,13 @@
+let a = [0, 0];
+let fd = open("build/m5_sys_file.txt", 578)
+print(fd > 0)
+let n = write(fd, "OK", 2)
+print(n)
+let z = syscall(8, fd, 0, 0, 0, 0)
+print(z)
+let r = read(fd, &a, 2)
+print(r)
+close(fd);
+print(a[0])
+print(a[1])
+exit(0)
