@@ -517,7 +517,8 @@ print(2 * fact(4))         // 48
 
 ## 12) جلب المشروع من GitHub على Kali Linux
 
-بعد إنشاء المستودع ورفعه، ستجد الرابط في هذا القسم. الخطوات على اللابتوب:
+تم النشر فعلاً في: **https://github.com/SEIbrahimSobhi/Zvux**
+الخطوات على اللابتوب:
 
 ```bash
 # 1) ثبّت الأدوات المطلوبة
@@ -525,7 +526,7 @@ sudo apt update
 sudo apt install -y git nasm binutils build-essential
 
 # 2) انزل المشروع
-git clone <REPO_URL> zvux
+git clone https://github.com/SEIbrahimSobhi/Zvux.git zvux
 cd zvux
 
 # 3) ابنِ المترجم الأساسي
@@ -551,7 +552,7 @@ ldd hello
 إن أردت تحميل ملف مضغوط بدل `git clone`:
 
 ```bash
-wget <REPO_URL>/archive/refs/heads/main.tar.gz -O zvux.tar.gz
+wget https://github.com/SEIbrahimSobhi/Zvux/archive/refs/heads/main.tar.gz -O zvux.tar.gz
 tar xzf zvux.tar.gz
 cd zvux-main
 make && make test
@@ -561,6 +562,6 @@ make && make test
 
 ## 13) بوابة Milestone 2
 
-كل الاختبارات الـ 11 نجحت، والـ M1 regression ما زال سليماً.
-الخطوة التالية (بعد موافقتك) هي Milestone 3: النصوص `str` والمصفوفات والمؤشرات،
-أو كما طلبت: النشر النهائي على GitHub أولاً حتى تقدر تنزّل المشروع على Kali.
+كل الاختبارات الـ 11 نجحت، والـ M1 regression ما زال سليماً، والمشروع منشور على
+https://github.com/SEIbrahimSobhi/Zvux .
+الخطوة التالية (بعد موافقتك) هي Milestone 3: النصوص `str` والمصفوفات والمؤشرات.
