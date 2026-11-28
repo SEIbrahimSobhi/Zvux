@@ -1,0 +1,7 @@
+// Milestone 4: compile-time constants folded by the stage-0 compiler
+const N = 2 + 3 * 4
+const M = (N - 4) / 2
+print(N)
+print(M)
+if (M == 5) { print(111) } else { print(0) }
+exit(0)

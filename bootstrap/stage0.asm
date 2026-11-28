@@ -83,6 +83,7 @@ phdr2:
 %define ARENA_PATCHES  0x00500000      ; 384 KiB = 16384 patches * 24 bytes
 %define ARENA_ELF      0x00560000      ; 256 bytes output ELF header+phdr
 %define ARENA_GLOBALS  0x00561000      ; globals + label table
+%define ARENA_CONSTS   0x00700000      ; 8 KiB = 512 const records * 16 bytes
 %define ARENA_SIZE     0x00800000      ; 8 MiB total
 
 %define G_BASE         0x00561000
@@ -129,6 +130,11 @@ phdr2:
 %define G_LET_HASH     G_BASE+816
 %define G_FIELD_STRUCT G_BASE+824
 %define G_FIELD_HASH   G_BASE+832
+%define G_ERR_TOK      G_BASE+840
+%define G_ERR_LEN      G_BASE+848
+%define G_CONST_COUNT  G_BASE+856
+%define G_LET_TYPED    G_BASE+864
+%define G_CONST_HASH   G_BASE+872
 
 ; Token layout: 32 bytes
 %define TK_KIND        0               ; u64
@@ -183,6 +189,8 @@ phdr2:
 %define TK_DOT         41
 %define TK_STRUCT      42
 %define TK_LENKW       43
+%define TK_CONST       44
+%define TK_NULL        45
 
 ; Expression/symbol types (stored in G_EXPR_TYPE and symbol record +16)
 %define TY_INT         0
@@ -191,6 +199,7 @@ phdr2:
 %define TY_SLICE       3
 %define TY_PTR         4
 %define TY_STRUCT      5
+%define TY_RESULT      6
 
 ; Struct table: 128 bytes per record, up to 32 structs, 6 fields each
 %define ST_SIZE        128
@@ -212,6 +221,8 @@ phdr2:
 %define HASH_FOR       0xdcb27818fed9da90
 %define HASH_STRUCT    0xc318a9d898991720
 %define HASH_LEN       0x12726a191dcc2b4c
+%define HASH_CONST     0x65c9718e19e3df34
+%define HASH_NULL      0x5b9bc4ba528108e4
 
 ; Patch entry: 24 bytes
 %define P_IMM          0               ; u64 code offset of rel32 immediate
@@ -227,6 +238,10 @@ phdr2:
 %define LBL_NOSIGN     6
 %define LBL_WRITE      7
 %define LBL_PRINT_STR  8               ; 8..15 reserved for builtins
+%define LBL_ALLOC      9
+%define LBL_ALLOC_ZERO 10
+
+%define DATA_VADDR     0x401000
 
 ; ---------------------------------------------------------------------------
 ; Emitter macros -- these emit bytes into the generated program's CODE buffer
@@ -349,6 +364,11 @@ args_ready:
     ; --- initial line/column state ------------------------------------------
     mov qword [r15+G_LINE], 1
     mov qword [r15+G_COL], 1
+    mov qword [r15+G_OFF], 0
+    mov qword [r15+G_ERR_TOK], 0
+    mov qword [r15+G_ERR_LEN], 1
+    mov qword [r15+G_CONST_COUNT], 0
+    mov qword [r15+G_LET_TYPED], 0
 
     ; --- lex the whole source ------------------------------------------------
     call lex_source
@@ -393,6 +413,7 @@ args_ready:
     mov qword [r15+G_TOK_POS], 0
     call cur_tok
     mov r13, rax                        ; r13 = current token pointer
+    mov [r15+G_ERR_TOK], r13
 
     call parse_program
 
@@ -411,6 +432,14 @@ args_ready:
     mov rax, LBL_PRINT_STR
     call set_label
     call emit_print_str_routine
+
+    mov rax, LBL_ALLOC
+    call set_label
+    call emit_alloc_routine
+
+    mov rax, LBL_ALLOC_ZERO
+    call set_label
+    call emit_alloc_zero_routine
 
     ; --- resolve every rel32 patch ------------------------------------------
     call resolve_patches
@@ -656,6 +685,12 @@ lex_source:
     mov rbx, [hash_len]
     cmp rax, rbx
     je .kw_len
+    mov rbx, [hash_const]
+    cmp rax, rbx
+    je .kw_const
+    mov rbx, [hash_null]
+    cmp rax, rbx
+    je .kw_null
     mov rax, TK_IDENT
     mov rcx, r8
     call lex_emit_token
@@ -722,6 +757,16 @@ lex_source:
     jmp .loop
 .kw_len:
     mov rax, TK_LENKW
+    xor rcx, rcx
+    call lex_emit_token
+    jmp .loop
+.kw_const:
+    mov rax, TK_CONST
+    xor rcx, rcx
+    call lex_emit_token
+    jmp .loop
+.kw_null:
+    mov rax, TK_NULL
     xor rcx, rcx
     call lex_emit_token
     jmp .loop
@@ -1007,6 +1052,7 @@ next_tok:
     inc qword [r15+G_TOK_POS]
     call cur_tok
     mov r13, rax
+    mov [r15+G_ERR_TOK], r13           ; diagnostics always know the current token
     ret
 
 emit_byte:
@@ -1020,6 +1066,27 @@ emit_dword:
     lea rdx, [r15+ARENA_CODE+rdi]
     mov [rdx], eax
     add qword [r15+G_CODE_LEN], 4
+    ret
+
+emit_qword:                             ; rax = 8-byte immediate
+    mov rdi, [r15+G_CODE_LEN]
+    lea rdx, [r15+ARENA_CODE+rdi]
+    mov [rdx], rax
+    add qword [r15+G_CODE_LEN], 8
+    ret
+
+emit_heap_load:                         ; mov rax,[DATA_VADDR] (moffs64)
+    EB 0x48
+    EB 0xA1
+    mov rax, DATA_VADDR
+    call emit_qword
+    ret
+
+emit_heap_store:                        ; mov [DATA_VADDR],rax (moffs64)
+    EB 0x48
+    EB 0xA3
+    mov rax, DATA_VADDR
+    call emit_qword
     ret
 
 ; ---- small x86-64 instruction helpers used by M3 ---------------------------
@@ -1509,6 +1576,7 @@ emit_functions:
     mov [r15+G_TOK_POS], rax
     call cur_tok
     mov r13, rax
+    mov [r15+G_ERR_TOK], r13
     call parse_block_body
     ; implicit return 0 if no explicit return was hit
     EB 0x31
@@ -1611,6 +1679,8 @@ parse_statement:
     mov rax, [r13+TK_KIND]
     cmp rax, TK_LET
     je .let
+    cmp rax, TK_CONST
+    je .const
     cmp rax, TK_PRINT
     je .print
     cmp rax, TK_EXIT
@@ -1644,6 +1714,9 @@ parse_statement:
     jmp .bad
 .let:
     call parse_let
+    jmp .tail
+.const:
+    call parse_const
     jmp .tail
 .print:
     call parse_print
@@ -2002,6 +2075,7 @@ parse_for:
     mov [r15+G_TOK_POS], rcx
     call cur_tok
     mov r13, rax
+    mov [r15+G_ERR_TOK], r13
     call parse_block_body               ; emits the loop body first
     mov rax, [r15+G_TOK_POS]            ; token after '}' -- resume here
     mov [r15+G_FOR_AFTER_POS], rax
@@ -2009,11 +2083,13 @@ parse_for:
     mov [r15+G_TOK_POS], rax
     call cur_tok
     mov r13, rax
+    mov [r15+G_ERR_TOK], r13
     call parse_statement                ; then emit the step expression
     mov rax, [r15+G_FOR_AFTER_POS]
     mov [r15+G_TOK_POS], rax
     call cur_tok
     mov r13, rax
+    mov [r15+G_ERR_TOK], r13
     EB 0xE9                             ; jmp loop_start
     E4 0
     xor eax, eax
@@ -2032,8 +2108,29 @@ parse_for:
     mov r12, msg_rbrace.len
     call fatal
 
+skip_result_type:                       ; ':' already behind us, '=' still ahead
+    cmp qword [r13+TK_KIND], TK_IDENT
+    jne .bad
+    mov rax, [r13+TK_VAL]
+    cmp rax, [hash_result]
+    jne .bad
+.loop:
+    call next_tok
+    cmp qword [r13+TK_KIND], TK_EQ
+    je .done
+    cmp qword [r13+TK_KIND], TK_EOF
+    je .bad
+    jmp .loop
+.done:
+    ret
+.bad:
+    mov rbx, msg_bad_result
+    mov r12, msg_bad_result.len
+    call fatal
+
 parse_let:
     call next_tok                       ; consume 'let'
+    mov qword [r15+G_LET_TYPED], 0
     cmp qword [r13+TK_KIND], TK_IDENT
     je .name_ok
     mov rbx, msg_ident
@@ -2043,6 +2140,12 @@ parse_let:
     mov rbx, [r13+TK_VAL]               ; name hash
     mov [r15+G_LET_HASH], rbx           ; parse_expr may clobber rbx
     call next_tok
+    cmp qword [r13+TK_KIND], TK_COLON
+    jne .let_eq
+    mov qword [r15+G_LET_TYPED], 1
+    call next_tok                       ; consume ':'
+    call skip_result_type               ; consumes Result[T, E], leaves '='
+.let_eq:
     mov rax, TK_EQ
     call expect
     mov r12d, 1
@@ -2058,6 +2161,8 @@ parse_let:
     cmp r8, TY_SLICE
     je .aggregate
     cmp r8, TY_STRUCT
+    je .aggregate
+    cmp r8, TY_RESULT
     je .aggregate
     cmp r8, TY_PTR
     je .ptr_store
@@ -2415,6 +2520,8 @@ parse_primary:
     je .true
     cmp rax, TK_FALSE
     je .false
+    cmp rax, TK_NULL
+    je .null
     cmp rax, TK_STR
     je .str
     cmp rax, TK_BANG
@@ -2452,6 +2559,13 @@ parse_primary:
     E4 0
     call next_tok
     call set_int_type
+    ret
+.null:
+    EB 0xB8
+    E4 0
+    call next_tok
+    mov qword [r15+G_EXPR_TYPE], TY_PTR
+    mov qword [r15+G_EXPR_AUX], 0
     ret
 .bang:
     call next_tok
@@ -2628,6 +2742,16 @@ parse_primary:
     cmp qword [r13+32+TK_KIND], TK_DOT
     je .field
     mov rax, [r13+TK_VAL]
+    call lookup_const
+    cmp rax, -1
+    je .not_const
+    mov eax, [rax+8]                    ; constants fold into an immediate
+    call emit_mov_eax_imm
+    call next_tok
+    call set_int_type
+    ret
+.not_const:
+    mov rax, [r13+TK_VAL]
     call lookup_entry
     cmp rax, -1
     je .bad_ident
@@ -2639,6 +2763,8 @@ parse_primary:
     je .ident_aggregate
     cmp rax, TY_STRUCT
     je .ident_aggregate
+    cmp rax, TY_RESULT
+    je .ident_result
     cmp rax, TY_PTR
     je .ident_ptr
     mov rax, [r8+8]
@@ -2652,6 +2778,11 @@ parse_primary:
     mov rax, [r8+8]
     mov [r15+G_EXPR_BASE], rax
     call emit_lea_disp32
+    jmp .ident_type
+.ident_result:
+    mov rax, [r8+8]                    ; Result occupies two slots: tag, payload
+    mov [r15+G_EXPR_BASE], rax
+    call emit_load_disp32               ; eax = tag
 .ident_type:
     mov rax, [r8+16]
     mov [r15+G_EXPR_TYPE], rax
@@ -2870,6 +3001,22 @@ parse_primary:
     ret
 .call:
     mov rax, [r13+TK_VAL]
+    cmp rax, [hash_ok]
+    je .r_ok
+    cmp rax, [hash_err]
+    je .r_err
+    cmp rax, [hash_is_ok]
+    je .r_is_ok
+    cmp rax, [hash_is_err]
+    je .r_is_err
+    cmp rax, [hash_unwrap]
+    je .r_unwrap
+    cmp rax, [hash_unwrap_err]
+    je .r_unwrap_err
+    cmp rax, [hash_alloc]
+    je .arena_alloc
+    cmp rax, [hash_alloc_zero]
+    je .arena_alloc_zero
     push rax                            ; function hash, kept across nested calls
     push qword 0                        ; argument count on top
     call next_tok
@@ -2933,6 +3080,136 @@ parse_primary:
     add rsp, 16                         ; drop count + saved function hash
     call set_int_type
     ret
+.r_ok:
+    call next_tok
+    mov rax, TK_LPAREN
+    call expect
+    mov rax, 2
+    call alloc_slots                    ; base of [tag][payload]
+    mov [r15+G_EXPR_BASE], rax
+    EB 0xB8
+    E4 0                                ; tag = Ok
+    mov rax, [r15+G_EXPR_BASE]
+    call emit_store_eax_disp32
+    mov r12d, 1
+    call parse_expr                     ; payload in generated eax
+    mov rax, [r15+G_EXPR_BASE]
+    add rax, 8
+    call emit_store_eax_disp32
+    mov rax, TK_RPAREN
+    call expect
+    mov rax, [r15+G_EXPR_BASE]
+    call emit_load_disp32               ; expression value = tag
+    mov qword [r15+G_EXPR_TYPE], TY_RESULT
+    mov qword [r15+G_EXPR_AUX], 0
+    ret
+.r_err:
+    call next_tok
+    mov rax, TK_LPAREN
+    call expect
+    mov rax, 2
+    call alloc_slots
+    mov [r15+G_EXPR_BASE], rax
+    EB 0xB8
+    E4 1                                ; tag = Err
+    mov rax, [r15+G_EXPR_BASE]
+    call emit_store_eax_disp32
+    mov r12d, 1
+    call parse_expr
+    mov rax, [r15+G_EXPR_BASE]
+    add rax, 8
+    call emit_store_eax_disp32
+    mov rax, TK_RPAREN
+    call expect
+    mov rax, [r15+G_EXPR_BASE]
+    call emit_load_disp32               ; expression value = tag
+    mov qword [r15+G_EXPR_TYPE], TY_RESULT
+    mov qword [r15+G_EXPR_AUX], 1
+    ret
+.r_is_ok:
+    call next_tok
+    mov rax, TK_LPAREN
+    call expect
+    mov r12d, 1
+    call parse_expr                     ; leaves the Result tag in eax
+    cmp qword [r15+G_EXPR_TYPE], TY_RESULT
+    jne .r_bad
+    mov rax, TK_RPAREN
+    call expect
+    EB 0x35
+    E4 1                                ; Ok tag 0 -> 1 (true)
+    call set_int_type
+    ret
+.r_is_err:
+    call next_tok
+    mov rax, TK_LPAREN
+    call expect
+    mov r12d, 1
+    call parse_expr
+    cmp qword [r15+G_EXPR_TYPE], TY_RESULT
+    jne .r_bad
+    mov rax, TK_RPAREN
+    call expect
+    call set_int_type                   ; Err tag is already 1/0
+    ret
+.r_unwrap:
+    call next_tok
+    mov rax, TK_LPAREN
+    call expect
+    mov r12d, 1
+    call parse_expr
+    cmp qword [r15+G_EXPR_TYPE], TY_RESULT
+    jne .r_bad
+    mov rax, TK_RPAREN
+    call expect
+    mov rax, [r15+G_EXPR_BASE]
+    add rax, 8
+    call emit_load_disp32
+    call set_int_type
+    ret
+.r_unwrap_err:
+    call next_tok
+    mov rax, TK_LPAREN
+    call expect
+    mov r12d, 1
+    call parse_expr
+    cmp qword [r15+G_EXPR_TYPE], TY_RESULT
+    jne .r_bad
+    mov rax, TK_RPAREN
+    call expect
+    mov rax, [r15+G_EXPR_BASE]
+    add rax, 8
+    call emit_load_disp32
+    call set_int_type
+    ret
+.r_bad:
+    mov rbx, msg_result_expr
+    mov r12, msg_result_expr.len
+    call fatal
+.arena_alloc:
+    call next_tok
+    mov rax, TK_LPAREN
+    call expect
+    mov r12d, 1
+    call parse_expr                     ; byte count in generated eax
+    mov rax, TK_RPAREN
+    call expect
+    CALL_LABEL LBL_ALLOC
+    mov qword [r15+G_EXPR_TYPE], TY_PTR
+    mov qword [r15+G_EXPR_AUX], TY_INT
+    ret
+.arena_alloc_zero:
+    call next_tok
+    mov rax, TK_LPAREN
+    call expect
+    mov r12d, 1
+    call parse_expr
+    mov rax, TK_RPAREN
+    call expect
+    CALL_LABEL LBL_ALLOC_ZERO
+    mov qword [r15+G_EXPR_TYPE], TY_PTR
+    mov qword [r15+G_EXPR_AUX], TY_INT
+    ret
 .too_many_args:
     mov rbx, msg_args
     mov r12, msg_args.len
@@ -2973,6 +3250,195 @@ alloc_slots:                            ; rax=count -> rax = base displacement
 .too_many:
     mov rbx, msg_too_many
     mov r12, msg_too_many.len
+    call fatal
+
+lookup_const:                           ; rax=hash -> rax=value pointer or -1
+    xor rcx, rcx
+.loop:
+    cmp rcx, [r15+G_CONST_COUNT]
+    jge .no
+    lea rdx, [r15+ARENA_CONSTS]
+    imul r8, rcx, 16
+    add rdx, r8
+    cmp [rdx], rax
+    je .yes
+    inc rcx
+    jmp .loop
+.yes:
+    mov rax, rdx
+    ret
+.no:
+    mov rax, -1
+    ret
+
+add_const:                              ; rbx=hash, eax=value
+    mov rdx, [r15+G_CONST_COUNT]
+    cmp rdx, 512
+    jge .too_many
+    lea r8, [r15+ARENA_CONSTS]
+    imul r9, rdx, 16
+    add r8, r9
+    mov [r8], rbx
+    mov [r8+8], rax
+    inc qword [r15+G_CONST_COUNT]
+    ret
+.too_many:
+    mov rbx, msg_const_limit
+    mov r12, msg_const_limit.len
+    call fatal
+
+eval_expr:                              ; -> eax = compile-time integer
+    call eval_term
+.expr_loop:
+    cmp qword [r13+TK_KIND], TK_PLUS
+    je .plus
+    cmp qword [r13+TK_KIND], TK_MINUS
+    je .minus
+    ret
+.plus:
+    push rax
+    call next_tok
+    call eval_term
+    pop rcx
+    add eax, ecx
+    jmp .expr_loop
+.minus:
+    push rax
+    call next_tok
+    call eval_term
+    pop rcx
+    sub ecx, eax
+    mov eax, ecx
+    jmp .expr_loop
+
+eval_term:
+    call eval_factor
+.term_loop:
+    cmp qword [r13+TK_KIND], TK_STAR
+    je .mul
+    cmp qword [r13+TK_KIND], TK_SLASH
+    je .div
+    cmp qword [r13+TK_KIND], TK_PCT
+    je .mod
+    ret
+.mul:
+    push rax
+    call next_tok
+    call eval_factor
+    pop rcx
+    imul eax, ecx
+    jmp .term_loop
+.div:
+    push rax
+    call next_tok
+    call eval_factor
+    mov ecx, eax
+    test ecx, ecx
+    jz .divzero
+    pop rax
+    cdq
+    idiv ecx
+    jmp .term_loop
+.mod:
+    push rax
+    call next_tok
+    call eval_factor
+    mov ecx, eax
+    test ecx, ecx
+    jz .divzero
+    pop rax
+    cdq
+    idiv ecx
+    mov eax, edx
+    jmp .term_loop
+.divzero:
+    mov rbx, msg_const_div
+    mov r12, msg_const_div.len
+    call fatal
+
+eval_factor:
+    mov rax, [r13+TK_KIND]
+    cmp rax, TK_INT
+    je .int
+    cmp rax, TK_TRUE
+    je .one
+    cmp rax, TK_FALSE
+    je .zero
+    cmp rax, TK_MINUS
+    je .neg
+    cmp rax, TK_PLUS
+    je .pos
+    cmp rax, TK_LPAREN
+    je .paren
+    cmp rax, TK_IDENT
+    je .ident
+    jmp .bad
+.int:
+    mov eax, [r13+TK_VAL]
+    push rax
+    call next_tok
+    pop rax
+    ret
+.one:
+    mov eax, 1
+    push rax
+    call next_tok
+    pop rax
+    ret
+.zero:
+    xor eax, eax
+    push rax
+    call next_tok
+    pop rax
+    ret
+.neg:
+    call next_tok
+    call eval_factor
+    neg eax
+    ret
+.pos:
+    call next_tok
+    call eval_factor
+    ret
+.paren:
+    call next_tok
+    call eval_expr
+    push rax
+    mov rax, TK_RPAREN
+    call expect
+    pop rax
+    ret
+.ident:
+    mov rax, [r13+TK_VAL]
+    call lookup_const
+    cmp rax, -1
+    je .bad
+    mov eax, [rax+8]
+    push rax
+    call next_tok
+    pop rax
+    ret
+.bad:
+    mov rbx, msg_const_expr
+    mov r12, msg_const_expr.len
+    call fatal
+
+parse_const:
+    call next_tok                       ; consume 'const'
+    cmp qword [r13+TK_KIND], TK_IDENT
+    jne .bad_name
+    mov rax, [r13+TK_VAL]
+    mov [r15+G_CONST_HASH], rax
+    call next_tok
+    mov rax, TK_EQ
+    call expect
+    call eval_expr
+    mov rbx, [r15+G_CONST_HASH]
+    call add_const
+    ret
+.bad_name:
+    mov rbx, msg_const_name
+    mov r12, msg_const_name.len
     call fatal
 
 lookup_entry:                           ; rax=hash -> rax = symbol record pointer or -1
@@ -3212,6 +3678,80 @@ emit_print_str_routine:
     EB 0xC3                             ; ret
     ret
 
+emit_alloc_routine:
+    ; in: edi = byte count. out: rax = old bump pointer.
+    ; The first 8 bytes of the data segment hold the next free address.
+    call emit_heap_load                  ; mov rax,[heap]
+    EB 0x48
+    EB 0x89
+    EB 0xC1                             ; mov rcx,rax (old pointer)
+    EB 0x48
+    EB 0x89
+    EB 0xC2                             ; mov rdx,rax
+    EB 0x48
+    EB 0x01
+    EB 0xFA                             ; add rdx,rdi
+    EB 0x48
+    EB 0x83
+    EB 0xC2
+    EB 0x07                             ; add rdx,7
+    EB 0x48
+    EB 0x83
+    EB 0xE2
+    EB 0xF8                             ; and rdx,-8
+    EB 0x48
+    EB 0x89
+    EB 0xD0                             ; mov rax,rdx
+    call emit_heap_store                 ; mov [heap],rax
+    EB 0x48
+    EB 0x89
+    EB 0xC8                             ; mov rax,rcx (return old pointer)
+    EB 0xC3                             ; ret
+    ret
+
+emit_alloc_zero_routine:
+    ; in: edi = byte count. out: rax = zeroed block pointer.
+    EB 0x48
+    EB 0x89
+    EB 0xFE                             ; mov rsi,rdi (length)
+    call emit_heap_load                  ; rax = old pointer
+    EB 0x49
+    EB 0x89
+    EB 0xC1                             ; mov r9,rax
+    EB 0x48
+    EB 0x89
+    EB 0xC2                             ; mov rdx,rax
+    EB 0x48
+    EB 0x01
+    EB 0xF2                             ; add rdx,rsi
+    EB 0x48
+    EB 0x83
+    EB 0xC2
+    EB 0x07
+    EB 0x48
+    EB 0x83
+    EB 0xE2
+    EB 0xF8
+    EB 0x48
+    EB 0x89
+    EB 0xD0                             ; mov rax,rdx
+    call emit_heap_store                 ; store new bump pointer
+    EB 0x4C
+    EB 0x89
+    EB 0xCF                             ; mov rdi,r9
+    EB 0x48
+    EB 0x89
+    EB 0xF1                             ; mov rcx,rsi
+    EB 0x31
+    EB 0xC0                             ; xor eax,eax
+    EB 0xF3
+    EB 0xAA                             ; rep stosb
+    EB 0x4C
+    EB 0x89
+    EB 0xC8                             ; mov rax,r9
+    EB 0xC3                             ; ret
+    ret
+
 ; ===========================================================================
 ; ELF WRITER (for the program generated from .zx)
 ; ===========================================================================
@@ -3368,9 +3908,10 @@ puts:                                   ; rsi=ptr rdx=len
 putnum:                                 ; rax=u64 -> decimal
     sub rsp, 32
     mov r8, rax
-    lea r9, [rsp+31]
+    lea r9, [rsp+32]
     test r8, r8
     jnz .loopstart
+    dec r9
     mov byte [r9], '0'
     jmp .write
 .loopstart:
@@ -3393,7 +3934,147 @@ putnum:                                 ; rax=u64 -> decimal
     add rsp, 32
     ret
 
+diag_sync_pos:
+    mov rcx, [r15+G_ERR_TOK]
+    test rcx, rcx
+    jz .keep
+    cmp qword [r15+G_SRC_LEN], 0
+    je .keep
+    mov eax, [rcx+TK_LINE]
+    mov [r15+G_LINE], rax
+    mov eax, [rcx+TK_COL]
+    mov [r15+G_COL], rax
+    mov eax, [rcx+TK_OFF]
+    mov [r15+G_OFF], rax
+    mov eax, [rcx+TK_LEN]
+    test eax, eax
+    jnz .have_len
+    mov eax, 1
+.have_len:
+    mov [r15+G_ERR_LEN], rax
+    ret
+.keep:
+    cmp qword [r15+G_ERR_LEN], 0
+    jne .have
+    mov qword [r15+G_ERR_LEN], 1
+.have:
+    ret
+
+diag_caret:
+    cmp qword [r15+G_SRC_LEN], 0
+    je .ret
+    mov r10, [r15+G_OFF]
+    cmp r10, [r15+G_SRC_LEN]
+    jae .ret
+    lea rbx, [r15+ARENA_SOURCE]         ; rbx = source base (fatal restores it)
+    mov r8, r10                         ; walk back to line start
+.ls_back:
+    test r8, r8
+    jz .have_start
+    dec r8
+    cmp byte [rbx+r8], 10
+    jne .ls_back
+    inc r8
+.have_start:
+    mov r9, r10                         ; walk forward to line end
+.ls_fwd:
+    cmp r9, [r15+G_SRC_LEN]
+    jae .have_end
+    cmp byte [rbx+r9], 10
+    je .have_end
+    inc r9
+    jmp .ls_fwd
+.have_end:
+    mov rsi, msg_src_head
+    mov rdx, msg_src_head.len
+    call puts
+    mov rsi, rbx
+    add rsi, r8
+    mov rdx, r10
+    sub rdx, r8
+    call puts
+    mov rsi, msg_yellow
+    mov rdx, msg_yellow.len
+    call puts
+    mov rax, [r15+G_ERR_LEN]
+    mov rcx, r9
+    sub rcx, r10
+    cmp rax, rcx
+    jbe .len_ok
+    mov rax, rcx
+.len_ok:
+    test rax, rax
+    jnz .nonzero
+    mov rax, 1
+.nonzero:
+    mov [r15+G_TMP], rax                ; colored length, kept across puts
+    mov rsi, rbx
+    add rsi, r10
+    mov rdx, rax
+    call puts
+    mov rsi, msg_reset
+    mov rdx, msg_reset.len
+    call puts
+    mov rax, [r15+G_TMP]
+    mov rcx, r10
+    add rcx, rax
+    mov rsi, rbx
+    add rsi, rcx
+    mov rdx, r9
+    sub rdx, rcx
+    call puts
+    mov rsi, msg_nl
+    mov rdx, 1
+    call puts
+    mov rsi, msg_caret_head
+    mov rdx, msg_caret_head.len
+    call puts
+    mov rax, [r15+G_COL]
+    test rax, rax
+    jbe .spaces_done
+    dec rax
+.sp_loop:
+    test rax, rax
+    jz .spaces_done
+    mov rsi, msg_space
+    mov rdx, 1
+    call puts
+    dec rax
+    jmp .sp_loop
+.spaces_done:
+    mov rsi, msg_yellow
+    mov rdx, msg_yellow.len
+    call puts
+    mov rax, [r15+G_ERR_LEN]
+    test rax, rax
+    jnz .carets_ok
+    mov rax, 1
+.carets_ok:
+.caret_loop:
+    test rax, rax
+    jz .carets_done
+    mov rsi, msg_caret
+    mov rdx, 1
+    call puts
+    dec rax
+    jmp .caret_loop
+.carets_done:
+    mov rsi, msg_reset
+    mov rdx, msg_reset.len
+    call puts
+    mov rsi, msg_nl
+    mov rdx, 1
+    call puts
+.ret:
+    ret
+
 fatal:                                  ; rbx=message ptr, r12=message len
+    push rbx
+    push r12
+    call diag_sync_pos
+    mov rsi, msg_red
+    mov rdx, msg_red.len
+    call puts
     mov rsi, msg_prefix
     mov rdx, msg_prefix.len
     call puts
@@ -3413,6 +4094,20 @@ fatal:                                  ; rbx=message ptr, r12=message len
     mov rsi, msg_nl
     mov rdx, 1
     call puts
+    call diag_caret
+    mov rsi, msg_reset
+    mov rdx, msg_reset.len
+    call puts
+    pop r12
+    pop rbx
+    mov edi, 1
+    mov eax, 60
+    syscall
+
+die_bare:                               ; rsi=message ptr, rdx=len; no globals
+    mov edi, 1
+    mov eax, 1
+    syscall
     mov edi, 1
     mov eax, 60
     syscall
@@ -3422,9 +4117,9 @@ usage_error:
     mov r12, msg_usage.len
     call fatal
 mmap_failed:
-    mov rbx, msg_mmap
-    mov r12, msg_mmap.len
-    call fatal
+    mov rsi, msg_mmap
+    mov rdx, msg_mmap.len
+    jmp die_bare
 open_failed:
     mov rbx, msg_open
     mov r12, msg_open.len
@@ -3459,6 +4154,18 @@ hash_while:     dq HASH_WHILE
 hash_for:       dq HASH_FOR
 hash_struct:    dq HASH_STRUCT
 hash_len:       dq HASH_LEN
+hash_const:     dq HASH_CONST
+hash_null:      dq HASH_NULL
+
+hash_ok:        dq 0x091d5d07b5b33dcf
+hash_err:       dq 0xd90625198e16ea2c
+hash_is_ok:     dq 0x27375ef9f7c6c018
+hash_is_err:    dq 0xc0a168c037edccc1
+hash_unwrap:    dq 0x5c4e7260c8aacb9e
+hash_unwrap_err:dq 0xceee8904521ffba6
+hash_alloc:     dq 0x69cf93bb73bb6a16
+hash_alloc_zero:dq 0xe92a03730b930a7d
+hash_result:    dq 0x890e983a7be64da4
 
 default_out:    db "a.out", 0
 dash_o:         db "-o", 0
@@ -3470,6 +4177,19 @@ msg_colon:      db ":"
 msg_space:      db " "
 .len           equ $ - msg_space
 msg_nl:         db 10
+.len           equ $ - msg_nl
+msg_red:        db 0x1B, '[1;31m'
+.len           equ $ - msg_red
+msg_yellow:     db 0x1B, '[1;33m'
+.len           equ $ - msg_yellow
+msg_reset:      db 0x1B, '[0m'
+.len           equ $ - msg_reset
+msg_caret:      db "^"
+.len           equ $ - msg_caret
+msg_src_head:   db 10, "  | "
+.len           equ $ - msg_src_head
+msg_caret_head: db "  | "
+.len           equ $ - msg_caret_head
 msg_usage:      db "usage: zvux0 input.zx [-o output]"
 .len           equ $ - msg_usage
 msg_mmap:       db "cannot allocate memory"
@@ -3508,6 +4228,18 @@ msg_too_many:   db "too many variables (limit: 32)"
 .len           equ $ - msg_too_many
 msg_unknown:    db "unknown token"
 .len           equ $ - msg_unknown
+msg_const_name: db "expected identifier after const"
+.len           equ $ - msg_const_name
+msg_const_expr: db "expected compile-time integer expression"
+.len           equ $ - msg_const_expr
+msg_const_div:  db "division by zero in const expression"
+.len           equ $ - msg_const_div
+msg_const_limit: db "too many constants (limit: 512)"
+.len           equ $ - msg_const_limit
+msg_bad_result: db "expected Result[T, E] type annotation"
+.len           equ $ - msg_bad_result
+msg_result_expr: db "expected a Result value"
+.len           equ $ - msg_result_expr
 
 align 4096
 zero_page:      times 4096 db 0

@@ -1,0 +1,10 @@
+// Milestone 4: Result[T, E] with Ok/Err constructors and helpers
+let r: Result[i64, i64] = Ok(42)
+print(is_ok(r))
+print(is_err(r))
+print(unwrap(r))
+let e = Err(7)
+print(is_err(e))
+print(unwrap_err(e))
+if (is_ok(Ok(9))) { print(9) }
+exit(0)

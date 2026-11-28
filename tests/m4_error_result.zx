@@ -1,0 +1,2 @@
+// Milestone 4: Result type annotation must be Result[T, E]
+let r: Bad = Ok(1)

@@ -1,0 +1,6 @@
+// Milestone 4: null literal and pointer comparison
+let p = null
+if (p == null) { print(1) } else { print(0) }
+let q = alloc_zero(8);
+if (q == null) { print(0) } else { print(1) }
+exit(0)

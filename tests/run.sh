@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (Milestone 1 + Milestone 2 + Milestone 3).
+# ZVUX acceptance tests (Milestone 1 + Milestone 2 + Milestone 3 + Milestone 4).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -47,7 +47,7 @@ expect_error() {
 
     "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "build/${name}.bin" >"$err_file" 2>&1
     local code=$?
-    if [ "$code" -ne 0 ] && grep -q "$needle" "$err_file"; then
+    if [ "$code" -ne 0 ] && grep -Fq "$needle" "$err_file"; then
         echo "PASS $name -> diagnostic $(printf %q "$needle")"
         pass=$((pass+1))
     else
@@ -74,6 +74,14 @@ expect_ok m3_str    $'hello\na\nb\n4\nxyz\n3\n121' 0
 expect_ok m3_array  $'10\n20\n30\n3\n99\n2\n10\n99\n77' 0
 expect_ok m3_ptr    $'41\n7' 0
 expect_ok m3_struct $'10\n20\n33' 0
+
+expect_ok m4_const  $'14\n5\n111' 0
+expect_ok m4_null   $'1\n1' 0
+expect_ok m4_arena  $'42\n7' 0
+expect_ok m4_result $'1\n0\n42\n1\n7\n9' 0
+expect_error m4_error_const_div     'division by zero in const expression'
+expect_error m4_error_result        'expected Result[T, E] type annotation'
+expect_error m4_error_result_value  'expected a Result value'
 
 echo "----"
 echo "passed=$pass failed=$fail"

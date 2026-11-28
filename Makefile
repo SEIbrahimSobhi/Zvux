@@ -1,4 +1,4 @@
-# ZVUX Milestone 3 build file (M1 + M2 regressions included)
+# ZVUX Milestone 4 build file (M1 + M2 + M3 regressions included)
 # On x86-64 Kali: everything runs natively.
 # On other hosts (e.g. this ARM64 sandbox): qemu-user-static is used for tests.
 
@@ -9,7 +9,7 @@ else
 RUN := qemu-x86_64-static
 endif
 
-.PHONY: all test inspect inspect-m2 inspect-m3 clean
+.PHONY: all test inspect inspect-m2 inspect-m3 inspect-m4 clean
 
 all: build/zvux0
 
@@ -51,6 +51,16 @@ inspect-m3: build/m3_struct
 
 build/m3_struct: build/zvux0 tests/m3_struct.zx
 	$(RUN) ./build/zvux0 tests/m3_struct.zx -o build/m3_struct
+
+inspect-m4: build/m4_result
+	readelf -h -l build/m4_result
+	readelf -d build/m4_result
+	dd if=build/m4_result of=build/m4_code.bin bs=1 skip=176
+	ndisasm -b64 -o0x4000b0 build/m4_code.bin || \
+	objdump -D -b binary -m i386:x86-64 --adjust-vma=0x4000b0 build/m4_code.bin
+
+build/m4_result: build/zvux0 tests/m4_result.zx
+	$(RUN) ./build/zvux0 tests/m4_result.zx -o build/m4_result
 
 clean:
 	rm -rf build

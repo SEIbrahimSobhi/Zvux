@@ -1,0 +1,2 @@
+// Milestone 4: is_ok/unwrap require a real Result value
+print(is_ok(3))

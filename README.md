@@ -1,14 +1,15 @@
-# Zvux — Milestone 3 (v0.3): النصوص والمصفوفات والمؤشرات والبُنى #
+# Zvux — Milestone 4 (v0.4): comptime و Result و Arena والتشخيص الملوّن #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
-هذا المستودع يحتوي على **Stage-0 bootstrap compiler** مكتمل لـ Milestone 1 وMilestone 2 وMilestone 3.
+هذا المستودع يحتوي على **Stage-0 bootstrap compiler** مكتمل لـ Milestone 1 وMilestone 2 وMilestone 3 وMilestone 4.
 مكتوب بلغة تجميع x86-64 فقط، ويُجمَّع مباشرة إلى ملف ELF64 التنفيذي `build/zvux0`
 دون أي linker أو libc أو LLVM أو مترجم خارجي للغة الهدف.
 
 > بوابة M1 اكتملت: `passed=6 failed=0`، ثم حصلت على موافقتك للانتقال إلى M2.
 > بوابة M2 اكتملت: `passed=11 failed=0`، ثم حصلت على موافقتك للانتقال إلى M3.
-> بوابة M3 الآن: `passed=15 failed=0`.
+> بوابة M3 اكتملت: `passed=15 failed=0`، ثم حصلت على موافقتك للانتقال إلى M4.
+> بوابة M4 الآن: `passed=22 failed=0`.
 
 ---
 
@@ -35,8 +36,9 @@ exit(0)               // خروج برمز 0
 
 - `if / else / while / for / fn / return` — تمّت في Milestone 2 (انظر القسم 11).
 - `str`, arrays, slices, pointers, structs → تمّت في Milestone 3 (انظر القسم 14).
-- `Result[T,E]`, null safety, Arena, comptime, diagnostics ملوّنة → Milestone 4.
+- `Result[T,E]`, null safety, Arena, comptime, diagnostics ملوّنة → تمّت في Milestone 4 (انظر القسم 15).
 - syscall stdlib كامل وPE32+ → Milestone 5.
+- `match` و deep-copy للـ Result وفحص حدود وقت التشغيل → Milestone 5/6.
 - إعادة كتابة المترجم بـ `.zx` والـ self-hosting → Milestone 6.
 
 ---
@@ -328,7 +330,7 @@ rel32 = target - imm_offset - 4
 
 ---
 
-## 8) التشخيص في M1
+## 8) التشخيص: من M1 إلى M4
 
 مثال:
 
@@ -336,13 +338,24 @@ rel32 = target - imm_offset - 4
 print(missing)
 ```
 
-النتيجة:
+في M1 كان الناتج سطراً واحداً بسيطاً:
 
 ```
 zvux0: error at line 1:2 unknown variable
 ```
 
-في M4 ستتحول هذه البنية إلى snippet ملوّن مع `^^^` واقتراح إصلاح.
+في M4 نفس الخطأ يطلع هكذا (الألوان هي ANSI escaping، والطرفية بتاعة Kali بتعرضها):
+
+```
+ESC[1;31mzvux0: error at line 1:7 unknown variable
+
+  | print(missing)
+  |       ESC[1;33m^^^^^^^ESC[0m
+ESC[0m
+```
+
+يعني: prefixes أحمر غامق، التوكن نفسه أصفر، وتحتبه `^` بعدد حروف التوكن.
+التفاصيل في القسم 15.1.
 
 ---
 
@@ -713,6 +726,239 @@ make inspect-m3                   # يفكّ كود build/m3_struct من 0x4000B
 - كل برنامج `.zx` يولّده المترجم هو **ELF64 Linux x86-64 فقط** في هذه المرحلة.
   "كل الأنظمة والأجهزة" ما زالت هدفاً لمراحل لاحقة (PE32+ وbackend معماري آخر).
 - لا يوجد GC ولا فحص حدود للشرائح/المصفوفات: `a[5]` على مصفوفة طولها 3 يقرأ خانة مجاورة
-  من الإطار. هذا مقصود في M3 لتقليل الكود؛ سيُضاف في مرحلة التشخيص.
+  من الإطار. M4 أضاف تشخيصاً ملوّناً، لكن فحص الحدود **وقت التشغيل** ما زال مؤجلاً.
 - `&&` و`||` ما زالا غير short-circuit (من M2).
 - الـ structs لا تدعم التداخل ولا المعلومات الوصفية إلا في حدود 6 حقول i64 لكل struct.
+
+---
+
+## 15) Milestone 4: comptime و `Result` و Arena و `null` والتشخيص الملوّن
+
+هذا القسم هو الدليل التفصيلي لـ M4. كل حاجة هنا اتكتبت داخل `bootstrap/stage0.asm` فقط،
+بدون linker وبدون libc وبدون مترجم خارجي. البرنامج الناتج لسه **ELF64 Linux x86-64**
+بـ syscalls مباشرة وزي ما كان في M3.
+
+### 15.1 التشخيص الملوّن مع snippet و caret
+
+قبل M4 كان `fatal` يطبع سطر واحداً فقط: `zvux0: error at line X:Y message`.
+دلوقتي `fatal` بي عمل كالتالي بالترتيب:
+
+1. `diag_sync_pos` يقرأ من `G_ERR_TOK` آخر توكن كان تحت المنظار، ويحدّث `G_LINE` و`G_COL`
+   و`G_OFF` و`G_ERR_LEN` من حقول التوكن (`TK_LINE/TK_COL/TK_OFF/TK_LEN`).
+2. يطبع البادئة بالأحمر (`ESC[1;31m`).
+3. يطبع رسالة الخطأ.
+4. `diag_caret` يرجع لبداية السطر وآخر السطر من `ARENA_SOURCE`، ويطبع:
+   - سطر المصدر،
+   - التوكن أصفر،
+   - سطر تحتاه `{spaces}^{len}` بنفس العرض،
+   - ثم `ESC[0m` يرجّع الطرفية لطبيعتها.
+
+مثال حقيقي:
+
+```zvux
+let = 5
+```
+
+الناتج:
+
+```
+ESC[1;31mzvux0: error at line 1:5 expected identifier after let
+
+  | let ESC[1;33m=ESC[0m 5
+  |     ESC[1;33m^ESC[0m
+ESC[0m
+```
+
+ملاحظة مهمة: `next_tok` هو اللي بيحدّث `G_ERR_TOK`، وأي مكان في parser بيرجّع `r13`
+لتوكن قديم (زي جسم الدوال وخطوة `for`) بيكتبه في `G_ERR_TOK` كمان، عشان كده الـ caret
+بيكون على التوكن الصح حتى بعد القفزات. كمان اصلحنا `putnum` اللي كان بيطبع بايت `\0` زيادة
+ويظبط أرقام السطر والعمود في الرسائل (ده كان باين في الـ hex dump).
+
+### 15.2 الثوابت وقت الترجمة: `const`
+
+الصيغة باختصار:
+
+```zvux
+const NAME = expression
+```
+
+القواعد:
+
+- `NAME` لازم يكون معرّف (identifier).
+- الـ expression يُقيَّم **وقت الترجمة** مش وقت التشغيل.
+- المعاملات المدعومة: `+ - * / %` والأقواس `()` و`true/false` وثوابت سابقة.
+- الترتيب زي M2: `* / %` أعلى من `+ -`.
+- القسمة على صفر بتاعة خطأ compile-time واضح.
+- الحد الأقصى 512 ثابت.
+- استخدام الثابت في أي expression بيحوّله المترجم لـ `mov eax,imm32` مباشرة؛ مفيش
+  متغير في الإطار (stack slot) ولا تكلفة وقت تشغيل.
+
+مثال:
+
+```zvux
+const N = 2 + 3 * 4        // 14
+const M = (N - 4) / 2      // 5
+print(M)
+if (M == 5) { print(111) }
+exit(0)
+```
+
+الناتج:
+
+```
+5
+111
+```
+
+### 15.3 `null` و null safety
+
+`null` دلوقتي كلمة مفتاحية جديدة. معناها:
+
+- قيمة مؤشر صفرية (`TY_PTR` مع value = 0).
+- تقدر تعمل `p == null` و`p != null` وتستخدمها في `if`.
+- تقدر تكتب `let p = null`.
+
+مثال:
+
+```zvux
+let p = null
+if (p == null) { print(1) } else { print(0) }
+exit(0)
+```
+
+الناتج: `1`.
+
+**بس بلاش تجميل:** M4 بيضيف *التعبير والتفرّع* على `null`، مش حماية تلقائية. لو عملت
+`*p = 5` و`p` كان `null`، البرنامج هيعمل segfault زي أي مؤشر غلط. فحص المؤشر وقت التشغيل
+و Pattern matching للـ Result مؤجلين لمرحلة لاحقة.
+
+### 15.4 Arena (مخصص ذاكرة بدون libc)
+
+الدوال الجديدة:
+
+- `alloc(n)` — ترجع مؤشر لـ `n` بايت، والمحتوى مش ممسوح.
+- `alloc_zero(n)` — زيها بس بتمسح البايتات بصفر (`rep stosb`).
+
+الآلية:
+
+- أول 8 بايت في صورة البيانات (`0x401000`) هي مؤشر الـ bump الحالي.
+- `write_output` بيعيّنه على نهاية بيانات النص/المصفوفات بعد الـ align على 16.
+- روتين `LBL_ALLOC` و`LBL_ALLOC_ZERO` بيضيفوا الحجم ويقربوه لأقرب مضاعف 8، ثم يخزّنوا
+  المؤشر الجديد ويرجّعوا المؤشر القديم في `rax`.
+- مفيش `free`، مفيش `mmap` وقت التشغيل، مفيش `malloc`، مفيش libc. المساحة المتاحة هي
+  `p_memsz = 0x10000` في الـ PT_LOAD التاني (64 KiB تقريباً).
+
+مثال (انتبه للـ `;` — شوف 15.6):
+
+```zvux
+let p = alloc_zero(8);
+*p = 42
+print(*p)
+let q = alloc(4);
+*q = 7
+print(*q)
+exit(0)
+```
+
+الناتج:
+
+```
+42
+7
+```
+
+### 15.5 `Result[T, E]`
+
+الـ Result في M4 هو **قيمة مركّبة من خانتين** (16 بايت على الـ stack):
+
+```
+[rbp+base +0]  tag    : 0 = Ok, 1 = Err
+[rbp+base +8]  payload: قيمة 32-بت
+```
+
+الصيغة والدوال:
+
+```zvux
+let r: Result[i64, i64] = Ok(42)   // annotation اختياري بس لو موجود لازم Result[T,E]
+let e = Err(7)
+
+print(is_ok(r))        // 1
+print(is_err(r))       // 0
+print(unwrap(r))       // 42
+print(is_err(e))       // 1
+print(unwrap_err(e))   // 7
+```
+
+القواعد:
+
+- `Ok(x)` و`Err(x)` بينشئوا الخانتين ويكتبوا الـ tag والـ payload.
+- `is_ok(r)` = `tag == 0`، `is_err(r)` = `tag == 1`.
+- `unwrap(r)` و`unwrap_err(r)` بيرجعوا الـ payload؛ مفيش runtime panic لو استخدمت الغلط.
+- الـ annotation (`Result[i64, i64]`) بيتتحقق منه وقت الترجمة وبعدين يتجاهل؛ الأنواع
+  نفسها مش generic حقيقي في Stage-0.
+- الـ payload دلوقتي عدد صحيح 32-بت بس. المؤشرات/Nested Result محتاجين امتداد.
+- assignment `let s = r` بيعمل aliasing للخانتين (نفس الـ base)، مش deep copy.
+
+مثال كامل موجود في `tests/m4_result.zx`، وناتجه المتوقع:
+
+```
+1
+0
+42
+1
+7
+9
+```
+
+### 15.6 حدود صادقة وفخّ صغير مهم
+
+- كل برنامج `.zx` لسه **Linux x86-64 ELF64 فقط**؛ "كل الأنظمة" هدف M5+.
+- مفيش `match`، مفيش deep copy للـ Result، مفيش generic type checking حقيقي.
+- الـ arena بيزيد فقط؛ مفيش `free` ولا فحص تجاوز الـ 64 KiB.
+- مفيش فحص حدود للمصفوفات/الشرائح وقت التشغيل (زي M3).
+- `&&` و`||` لسه غير short-circuit (من M2).
+- **فخّ السطر:** الـ lexer بيشيل الـ newline، ف لو كتبت:
+
+  ```zvux
+  let p = &x
+  *p = 7
+  ```
+
+  المترجم هيقرأ `*p` كـ `* operator` جوه expression السطر اللي قبله. الحل: حط `;`:
+
+  ```zvux
+  let p = &x;
+  *p = 7
+  ```
+
+  وده نفسه ينطبق على `let p = alloc(8);` في 15.4.
+
+### 15.7 أوامر التفقد على Kali x86-64
+
+```bash
+cd Zvux
+make clean && make && make test      # لازم ينتهي بـ passed=22 failed=0
+
+./build/zvux0 tests/m4_const.zx  -o build/m4_const
+./build/zvux0 tests/m4_arena.zx  -o build/m4_arena
+./build/zvux0 tests/m4_result.zx -o build/m4_result
+
+./build/m4_const                 # 14 / 5 / 111
+./build/m4_arena                 # 42 / 7
+./build/m4_result                # 1 / 0 / 42 / 1 / 7 / 9
+
+readelf -h -l build/m4_result     # اثنان PT_LOAD، entry 0x4000B0
+readelf -d build/m4_result        # There is no dynamic section in this file.
+ldd build/m4_result               # not a dynamic executable
+
+make inspect-m4                   # يفكّ كود build/m4_result من 0x4000B0
+
+printf 'let = 5\n' > /tmp/bad.zx
+./build/zvux0 /tmp/bad.zx -o /tmp/bad.bin   # التشخيص الملوّن والـ caret
+```
+
+لو عايز تشيل الألوان من رسالة الخطأ في سكربت:
+
+```bash
+./build/zvux0 /tmp/bad.zx -o /tmp/bad.bin 2>&1 | sed -r 's/\x1B\[[0-9;]*[mK]//g'
+```
