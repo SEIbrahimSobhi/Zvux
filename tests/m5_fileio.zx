@@ -1,5 +1,5 @@
 let a = [0, 0];
-let fd = open("build/m5_sys_file.txt", 578)
+let fd = open("build/m5_sys_file.txt", 578, 420)
 print(fd > 0)
 let n = write(fd, "OK", 2)
 print(n)

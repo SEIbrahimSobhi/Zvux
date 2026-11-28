@@ -87,24 +87,32 @@ expect_error m4_error_const_div     'division by zero in const expression'
 expect_error m4_error_result        'expected Result[T, E] type annotation'
 expect_error m4_error_result_value  'expected a Result value'
 
-expect_ok m5_syscalls  $'1\n1' 0
+expect_ok m5_syscalls  $'1\n1\n1' 0
 expect_ok m5_fileio    $'1\n2\n0\n2\n19279\n0' 0
 
 expect_pe() {
     local name="$1"
     local exe="build/${name}.exe"
+    local rev="build/${name}_rev.exe"
     if ! "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "$exe" -t pe >"build/${name}.pe.compile" 2>&1; then
         echo "FAIL PE compile: $name"
         cat "build/${name}.pe.compile"
         fail=$((fail+1))
         return
     fi
-    if python3 tests/check_pe.py "$exe" >"build/${name}.pe.out" 2>&1; then
-        echo "PASS $name -> PE32+ headers, imports and Win64 calls verified"
+    if ! "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -t pe -o "$rev" >"build/${name}.pe.compile.rev" 2>&1; then
+        echo "FAIL PE compile (reversed flags): $name"
+        cat "build/${name}.pe.compile.rev"
+        fail=$((fail+1))
+        return
+    fi
+    if python3 tests/check_pe.py "$exe" >"build/${name}.pe.out" 2>&1 \
+       && python3 tests/check_pe.py "$rev" >"build/${name}.pe.rev.out" 2>&1; then
+        echo "PASS $name -> PE32+ headers, imports, Win64 calls and -t/-o order verified"
         pass=$((pass+1))
     else
         echo "FAIL PE structure: $name"
-        cat "build/${name}.pe.out"
+        cat "build/${name}.pe.out" "build/${name}.pe.rev.out"
         fail=$((fail+1))
     fi
 }

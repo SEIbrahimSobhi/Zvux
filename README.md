@@ -1068,7 +1068,7 @@ exit(0)
 الملف `.exe` المولّد مش ELF ومفيش فيه محاكاة لينكس. هو PE32+ حقيقي بالمواصفات دي:
 
 - `Machine = 0x8664` (x86-64)، `Magic = 0x20B` (PE32+).
-- `ImageBase = 0x400000`،entry point RVA = `0x1000`.
+- `ImageBase = 0x400000`،entry point RVA = `0x1000`. الـ `DllCharacteristics = 0x8120` يعني **مفيش DYNAMIC_BASE**؛ عمداً عشان العناوين المطلقة للـ IAT تفضل صحيحة (مفيش base relocation table).
 - اتنين sections:
   - `.text` عند RVA `0x1000`، flag `CODE|EXECUTE|READ`.
   - `.rdata` عند RVA `0x2000`، flag `INITIALIZED_DATA|READ`.
@@ -1121,9 +1121,9 @@ make clean && make && make test      # لازم ينتهي بـ passed=26 failed
 
 الاختبارات الجديدة:
 
-- `m5_syscalls`: بيتأكد إن `getpid()` و`syscall(39, ...)` شغالين.
+- `m5_syscalls`: بيتأكد إن `getpid()` و`syscall(39, ...)` و`time()` شغالين.
 - `m5_fileio`: بيفتح ملف، يكتب `OK`, يرجّع مؤشر الملف بـ `lseek`, يقرأ، ويقفل.
-- `m5_pe`: بيفحص هيكل PE32+ وجدول الـ import و calls.
+- `m5_pe`: بيفحص هيكل PE32+ وجدول الـ import و calls، وكمان بيفحص ترتيب `-t`/`-o` بالعكس.
 - `m5_error_pe_syscall`: بيتأكد إن builtins اللينكس مرفوضة في هدف PE برسالة واضحة.
 
 أوامر إضافية:

@@ -37,6 +37,7 @@ check(u64(opt + 24) == 0x400000, "image base")
 check(u32(opt + 32) == 0x1000, "section alignment")
 check(u32(opt + 36) == 0x200, "file alignment")
 check(u32(opt + 0x78) == 0x2080 and u32(opt + 0x7C) == 40, "import directory")
+check(u16(opt + 0x46) == 0x8120, "no DYNAMIC_BASE (absolute IAT addresses need fixed base)")
 
 secs = []
 for i in range(2):

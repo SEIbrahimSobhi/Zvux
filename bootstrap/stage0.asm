@@ -3444,6 +3444,8 @@ parse_primary:
     call emit_syscall
     jmp .sys_done
 .sys_time:
+    EB 0x31
+    EB 0xFF                             ; xor edi,edi -- time(NULL)
     mov eax, 201
     call emit_syscall
     jmp .sys_done
@@ -3860,6 +3862,10 @@ emit_pe_entry:                          ; obtain stdout handle, call main, ExitP
     mov rax, LBL_MAIN
     xor rcx, rcx
     call add_patch
+    EB 0x48
+    EB 0x83
+    EB 0xEC
+    EB 0x08                             ; align the post-main stack for ExitProcess
     call emit_process_exit
     ret
 
@@ -4203,7 +4209,7 @@ write_pe_output:
     mov dword [r15+ARENA_ELF+0xd4], 512
     mov dword [r15+ARENA_ELF+0xd8], 0
     mov word [r15+ARENA_ELF+0xdc], 3
-    mov word [r15+ARENA_ELF+0xde], 33120
+    mov word [r15+ARENA_ELF+0xde], 33056                ; 0x8120: no DYNAMIC_BASE (fixed 0x400000)
     mov qword [r15+ARENA_ELF+0xe0], 1048576
     mov qword [r15+ARENA_ELF+0xe8], 4096
     mov qword [r15+ARENA_ELF+0xf0], 1048576
