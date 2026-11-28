@@ -1,0 +1,5 @@
+// Milestone 1: precedence, variables, print, exit
+let a = 7
+let b = 5
+print(a + b * 2)
+exit(0)

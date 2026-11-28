@@ -1,0 +1,10 @@
+// Milestone 2: while and for loops
+let i = 0
+while (i < 3) {
+    print(i)
+    i = i + 1
+}
+for (let j = 0; j < 3; j = j + 1) {
+    print(j)
+}
+exit(0)

@@ -1,0 +1,3 @@
+// expected to fail with a line/column diagnostic
+print(missing)
+exit(0)

@@ -1,0 +1,10 @@
+// Milestone 2: functions, arguments, six-register System V ABI
+fn add(a: i64, b: i64) -> i64 {
+    return a + b
+}
+fn six(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64 {
+    return a + b + c + d + e + f
+}
+print(add(10, 5))
+print(six(1, 2, 3, 4, 5, 6))
+exit(0)

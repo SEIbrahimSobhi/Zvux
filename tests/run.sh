@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# ZVUX acceptance tests (Milestone 1 + Milestone 2).
+set -uo pipefail
+
+cd "$(dirname "$0")/.."
+
+if [ "$(uname -m)" = "x86_64" ]; then
+    RUN=()
+else
+    RUN=(qemu-x86_64-static)
+fi
+
+mkdir -p build
+nasm -fbin bootstrap/stage0.asm -o build/zvux0
+chmod +x build/zvux0
+
+pass=0
+fail=0
+
+expect_ok() {
+    local name="$1" expected_out="$2" expected_code="$3"
+    local out_file="build/${name}.out" bin="build/${name}.bin"
+
+    if ! "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "$bin" >/dev/null 2>&1; then
+        echo "FAIL compile: $name"
+        fail=$((fail+1))
+        return
+    fi
+
+    "${RUN[@]}" "./$bin" >"$out_file" 2>&1
+    local code=$?
+    local actual
+    actual="$(printf '%s' "$(cat "$out_file")")"
+
+    if [ "$actual" = "$expected_out" ] && [ "$code" = "$expected_code" ]; then
+        echo "PASS $name -> output=$(printf %q "$actual") exit=$code"
+        pass=$((pass+1))
+    else
+        echo "FAIL $name -> expected=$(printf %q "$expected_out")/$expected_code got=$(printf %q "$actual")/$code"
+        fail=$((fail+1))
+    fi
+}
+
+expect_error() {
+    local name="$1" needle="$2"
+    local err_file="build/${name}.err"
+
+    "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "build/${name}.bin" >"$err_file" 2>&1
+    local code=$?
+    if [ "$code" -ne 0 ] && grep -q "$needle" "$err_file"; then
+        echo "PASS $name -> diagnostic $(printf %q "$needle")"
+        pass=$((pass+1))
+    else
+        echo "FAIL $name -> expected error containing $needle (code=$code)"
+        cat "$err_file"
+        fail=$((fail+1))
+    fi
+}
+
+expect_ok m1_arith      '17'      0
+expect_ok m1_ops        $'1\n-5'  2
+expect_ok m1_precedence $'13\n20\n11' 0
+expect_ok m1_negative   $'-42\n-1' 0
+expect_ok m1_div        $'14\n2'  0
+expect_error m1_error_unknown 'unknown variable'
+
+expect_ok m2_cmp   $'1\n0\n1\n1\n1\n0\n1\n0\n0\n1' 0
+expect_ok m2_if    $'1\n4' 0
+expect_ok m2_loops $'0\n1\n2\n0\n1\n2' 0
+expect_ok m2_fn    $'15\n21' 0
+expect_ok m2_rec   $'120\n48' 0
+
+echo "----"
+echo "passed=$pass failed=$fail"
+[ "$fail" -eq 0 ]

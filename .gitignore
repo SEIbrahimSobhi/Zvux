@@ -1,0 +1,9 @@
+# Built binaries and test artifacts
+build/
+*.bin
+*.out
+*.err
+
+# Editor / OS noise
+*.swp
+.DS_Store

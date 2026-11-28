@@ -1,0 +1,5 @@
+// Milestone 2: if / else if / else
+let x = 7
+if (x > 5) { print(1) } else { print(2) }
+if (x == 5) { print(3) } else if (x == 7) { print(4) } else { print(5) }
+exit(0)

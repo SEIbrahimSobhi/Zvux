@@ -1,0 +1,5 @@
+// Milestone 1: / and %, parentheses, negative results
+let x = 10
+print(x % 3)
+print((x - 20) / 2)
+exit(x / 5)

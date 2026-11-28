@@ -1,0 +1,4 @@
+// signed arithmetic and the print routine's sign handling
+print(0 - 42)
+print(0 - 7 % 3)
+exit(0)
