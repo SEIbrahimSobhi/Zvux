@@ -1,13 +1,14 @@
-# Zvux — Milestone 2 (v0.2): التحكم والدوال #
+# Zvux — Milestone 3 (v0.3): النصوص والمصفوفات والمؤشرات والبُنى #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
-هذا المستودع يحتوي على **Stage-0 bootstrap compiler** مكتمل لـ Milestone 1 وMilestone 2.
+هذا المستودع يحتوي على **Stage-0 bootstrap compiler** مكتمل لـ Milestone 1 وMilestone 2 وMilestone 3.
 مكتوب بلغة تجميع x86-64 فقط، ويُجمَّع مباشرة إلى ملف ELF64 التنفيذي `build/zvux0`
 دون أي linker أو libc أو LLVM أو مترجم خارجي للغة الهدف.
 
 > بوابة M1 اكتملت: `passed=6 failed=0`، ثم حصلت على موافقتك للانتقال إلى M2.
-> بوابة M2 الآن: `passed=11 failed=0`.
+> بوابة M2 اكتملت: `passed=11 failed=0`، ثم حصلت على موافقتك للانتقال إلى M3.
+> بوابة M3 الآن: `passed=15 failed=0`.
 
 ---
 
@@ -33,7 +34,7 @@ exit(0)               // خروج برمز 0
 ### ما الذي **لم** يُنفَّذ بعد (مقصود، وليس TODO)
 
 - `if / else / while / for / fn / return` — تمّت في Milestone 2 (انظر القسم 11).
-- `str`, arrays, slices, pointers, structs → Milestone 3.
+- `str`, arrays, slices, pointers, structs → تمّت في Milestone 3 (انظر القسم 14).
 - `Result[T,E]`, null safety, Arena, comptime, diagnostics ملوّنة → Milestone 4.
 - syscall stdlib كامل وPE32+ → Milestone 5.
 - إعادة كتابة المترجم بـ `.zx` والـ self-hosting → Milestone 6.
@@ -79,15 +80,17 @@ readelf -h -l build/zvux0
 
 ---
 
-## 4) تخطيط ELF64 الذي يولّده zvux0 لكل برنامج `.zx`
+## 4) تخطيط ELF64 الذي يولّده zvux0 لكل برنامج `.zx` (بعد M3)
 
-الملف = `64 بايت رأس` + `56 بايت program header` + `كود`.
+الملف الآن له **قسمَ تحميل** (Two `PT_LOAD`s): قسم للكود `R+X` وقسم للبيانات/الheap `R+W`.
 
 | Offset في الملف | العنوان الافتراضي | المحتوى |
 |---|---|---|
-| `0x00` | `0x400000` | ELF header |
-| `0x40` | `0x400040` | Program header (`PT_LOAD`, `R+X`) |
-| `0x78` | `0x400078` | أول تعليمة (`_start`) |
+| `0x00` | `0x400000` | ELF header (64 بايت) |
+| `0x40` | `0x400040` | Program header #1 (`PT_LOAD`, `R+X`) |
+| `0x78` | `0x400078` | Program header #2 (`PT_LOAD`, `R+W`) |
+| `0xB0` | `0x4000B0` | أول تعليمة (`_start`) / `e_entry` |
+| بعد الكود، بمحاذاة `0x1000` | `0x401000` | بيانات النصوص + كومة التخصيص |
 
 ### ELF header — 64 بايت
 
@@ -96,18 +99,17 @@ readelf -h -l build/zvux0
 | `0x00` | `e_ident` | `7f 45 4c 46 02 01 01 00` + 8 أصفار | ELF، 64-bit، little-endian |
 | `0x10` | `e_type` | `02 00` | `ET_EXEC` (عنوان ثابت، لا PIE) |
 | `0x12` | `e_machine` | `3e 00` | x86-64 |
-| `0x14` | `e_version` | `1` | |
-| `0x18` | `e_entry` | `0x400078` | بدء التنفيذ |
-| `0x20` | `e_phoff` | `0x40` | مكان الـ program header |
+| `0x18` | `e_entry` | `0x4000B0` | بدء التنفيذ |
+| `0x20` | `e_phoff` | `0x40` | مكان الـ program headers |
 | `0x28` | `e_shoff` | `0` | لا section headers |
 | `0x34` | `e_ehsize` | `64` | |
 | `0x36` | `e_phentsize` | `56` | |
-| `0x38` | `e_phnum` | `1` | |
+| `0x38` | `e_phnum` | `2` | اثنان: كود + بيانات |
 | `0x3a` | `e_shentsize` | `64` | |
 | `0x3c` | `e_shnum` | `0` | |
 | `0x3e` | `e_shstrndx` | `0` | |
 
-### Program header — 56 بايت عند `0x40`
+### Program header #1 — الكود عند `0x40`
 
 | Offset | الحقل | القيمة |
 |---|---|---|
@@ -116,18 +118,35 @@ readelf -h -l build/zvux0
 | `0x48` | `p_offset` | `0` |
 | `0x50` | `p_vaddr` | `0x400000` |
 | `0x58` | `p_paddr` | `0x400000` |
-| `0x60` | `p_filesz` | `120 + code_len` |
+| `0x60` | `p_filesz` | `0xB0 + code_len` |
 | `0x68` | `p_memsz` | نفس القيمة |
 | `0x70` | `p_align` | `0x1000` |
 
-شرط النواة `p_offset % align == p_vaddr % align` متحقق: `0 == 0`.
+### Program header #2 — البيانات عند `0x78`
+
+| Offset | الحقل | القيمة |
+|---|---|---|
+| `0x78` | `p_type` | `1` = `PT_LOAD` |
+| `0x7C` | `p_flags` | `6` = `PF_R|PF_W` |
+| `0x80` | `p_offset` | `align_up(0xB0 + code_len, 0x1000)` |
+| `0x88` | `p_vaddr` | `0x401000` |
+| `0x90` | `p_paddr` | `0x401000` |
+| `0x98` | `p_filesz` | طول صورة البيانات (نصوص + تخصيصات ثابتة) |
+| `0xA0` | `p_memsz` | `0x10000` (64 KiB للبيانات + الكومة) |
+| `0xA8` | `p_align` | `0x1000` |
+
+شرط النواة `p_offset % align == p_vaddr % align` متحقق في القسمين معاً.
+
+أول 8 بايت في قسم البيانات هي **مؤشر الكومة** (heap bump pointer)، يبدأ عند الإزاحة 8.
+كل تخصيص (نص، مصفوفة، شريحة، struct) يأخذ بايتات من هذه الكومة مباشرةً،
+بدون `malloc` وبدون libc.
 
 لا يوجد `.dynamic` إطلاقاً:
 
 ```bash
-readelf -d build/m1_arith
+readelf -d build/m3_str
 # There is no dynamic section in this file.
-ldd build/m1_arith
+ldd build/m3_str
 # not a dynamic executable   (على Kali x86-64)
 ```
 
@@ -347,8 +366,12 @@ PASS m2_if           -> 1,4 / exit 0
 PASS m2_loops        -> 0,1,2,0,1,2 / exit 0
 PASS m2_fn           -> 15,21 / exit 0
 PASS m2_rec          -> 120,48 / exit 0
+PASS m3_str          -> hello,a,b,4,xyz,3,121 / exit 0
+PASS m3_array        -> 10,20,30,3,99,2,10,99,77 / exit 0
+PASS m3_ptr          -> 41,7 / exit 0
+PASS m3_struct       -> 10,20,33 / exit 0
 ----
-passed=11 failed=0
+passed=15 failed=0
 ```
 
 تفقّد يدوي:
@@ -560,8 +583,136 @@ make && make test
 
 ---
 
-## 13) بوابة Milestone 2
+## 13) بوابة Milestone 2 (مكتملة وتاريخية)
 
 كل الاختبارات الـ 11 نجحت، والـ M1 regression ما زال سليماً، والمشروع منشور على
-https://github.com/SEIbrahimSobhi/Zvux .
-الخطوة التالية (بعد موافقتك) هي Milestone 3: النصوص `str` والمصفوفات والمؤشرات.
+https://github.com/SEIbrahimSobhi/Zvux . بعد موافقتك انتقلنا إلى Milestone 3.
+
+---
+
+## 14) Milestone 3: النصوص والمصفوفات والشرائح والمؤشرات والبُنى (بالتفصيل)
+
+بوابة M3: **`passed=15 failed=0`**. كل اختبارات M1 وM2 ما زالت ناجحة بدون أي تغيير في سلوكها.
+
+### 14.1 اللغة الجديدة (أمثلة جاهزة للنسخ)
+
+```zvux
+// نصوص
+let s = "hello\n"
+print(s)             // يكتب البايتات + سطر جديد
+print(len(s))        // 6  (الـ \n بايت واحد؛ الـ NUL النهائي غير محسوب)
+print(s[0])          // 104 = ASCII 'h'
+
+// مصفوفات
+let a = [10, 20, 30]
+a[1] = 99
+print(a[0])          // 10
+print(len(a))        // 3
+
+// شرائح (نافذة على مصفوفة أو نص)
+let sl = a[0:2]
+print(len(sl))       // 2
+print(sl[1])         // 99
+
+// مؤشرات
+let x = 41
+let p = &x
+print(*p)            // 41
+*p = 7
+print(x)             // 7
+
+// بُنى (structs)
+struct Point { x: i64, y: i64 }
+let q = Point { x: 10, y: 20 }
+print(q.x)           // 10
+q.x = 33
+print(q.y)           // 20
+exit(0)
+```
+
+الملفات الجاهزة: `tests/m3_str.zx`، `tests/m3_array.zx`، `tests/m3_ptr.zx`، `tests/m3_struct.zx`.
+
+### 14.2 وسوم الأنواع (Type tags) داخل Stage-0
+
+| الوسم | القيمة | المعنى |
+|---|---|---|
+| `TY_INT` | 0 | عدد صحيح 32-بت |
+| `TY_STR` | 1 | نص: مؤشر 64-بت + طول 32-بت |
+| `TY_ARRAY` | 2 | مصفوفة مخزّنة داخل إطار `main` |
+| `TY_SLICE` | 3 | واصف: مؤشر أساس 64-بت + طول 32-بت |
+| `TY_PTR` | 4 | مؤشر 64-بت كامل (ليس 32-بت!) |
+| `TY_STRUCT` | 5 | قيمة struct مخزّنة داخل الإطار |
+
+هذه الوسوم تُخزَّن في `G_EXPR_TYPE` أثناء التحليل، وفي البايت 16 من سجل الرمز
+(`+16`) بعد `let`. لذلك `print` و`len` و`[]` يقررون سلوكهم من النوع لا من شكل الكلام فقط.
+
+### 14.3 أين تُخزَّن الأشياء؟
+
+- **المتغيرات العددية والقيم المركّبة الصغيرة** تسكن إطار `main` في `[rbp-8]`، `[rbp-16]`، …
+  الحد الأقصى 32 خانة (slot) من 8 بايت = 256 بايت. `sub rsp,0x100` يكفيها.
+- **المصفوفة** تخزَّن "inline": عناصرها متجاورة في الخانات، وعنصر `a[i]` يُقرأ بـ
+  `shl i,3` ثم `mov eax,[base + i*8]`. لا يوجد مؤشر إضافي ولا `malloc`.
+- **الشريحة** تخزَّن واصفاً من خانة مؤشر + خانة طول:
+  - `[base+0]` = مؤشر 64-بت إلى أول عنصر،
+  - `[base+8]` = الطول (dword).
+  `len(s)` يقرأ `[base+8]`؛ و`s[i]` يحمّل المؤشر من `[base+0]` ثم يضيف `i*8`.
+- **النص** يُكتب في قسم البيانات (`0x401000`) بايتاته مع `NUL` في النهاية؛
+  المتغير نفسه يحمل عنوان البداية (8 بايت) والطول (4 بايت). `print(str)` يستدعي
+  روتينة `LBL_PRINT_STR` التي تنفّذ `sys_write(1, ptr, len)` ثم يكتب `\n`.
+- **المؤشر** يُخزَّن دائماً بـ `mov [rbp+disp32],rax` (48-bit تعليمة `REX.W`)
+  لأن عناوين userspace على x86-64 لا تتسع في 32 بت. قراءته كـ `eax` كانت تسبب
+  Segmentation fault؛ أُصلحت بـ `emit_load_qword_disp32`.
+- **الـ struct**: جدول `ARENA_STRUCTS` بـ 32 سجلاً، كل سجل 128 بايت، و6 حقول كحد أقصى.
+  كل حقل = 16 بايت: `hash(8) + slot_offset(8)`. قيمة الـ struct نفسها inline في الإطار،
+  و`p.x` تُترجم إلى `mov eax,[rbp + base + field_offset]`.
+
+### 14.4 ما الذي أُصلح أثناء M3 (مهم للصيانة)
+
+1. `alloc_slot` يزيد العدّاد **قبل** `neg` و`shl`، وإلا أصبحت الإزاحات موجبة.
+2. `alloc_slots(count)` يحسب الإزاحة من **العدد الكلي الجديد**， وليس من `count` فقط،
+   وإلا تداخل واصف الشريحة مع عناصر المصفوفة (كان `s[0]` يطبع طول الشريحة).
+3. ماكرو `EB` يلمس `al`؛ لذلك كل دوال إصدار الـ dword تحفظ القيمة في `rcx` قبل `EB`.
+4. اسم.token kind لـ `len` صار `TK_LENKW` (43) لأن `TK_LEN=28` كان مستخدماً كحقل في الـ token.
+5. مسار الـ lexer للنص يستدعي `token_tail` ثم `jmp .loop`، وإلا يتوقف التحليل بعد أول نص.
+6. `parse_let` يحفظ hash الاسم في `G_LET_HASH` لأن `parse_expr` قد يلمس `rbx`.
+7. `parse_expr` ينادي `set_int_type` بعد كل معامل ثنائي.
+8. `parse_print` يختار بين `print(int)` و`print(str)` عبر `G_EXPR_TYPE`/`G_EXPR_AUX`.
+9. `alloc_slots` يعيد إزاحة سالبة صحيحة؛ `G_SLOT_COUNT` منفصل عن `G_SYM_COUNT`.
+10. `.idx_slice` يقرأ المؤشر من `G_EXTRA_A` (إزاحة الرمز) وليس من `G_EXTRA_D`.
+11. `register_structs` يكمل حلقة الحقول ولا يعيد مسح نفس الـ struct إلى الأبد.
+12. `find_struct`/`find_field` يستقبلان الـ hash في `rax`/`rbx` بالترتيب الصحيح.
+13. حقول الـ struct تُحفظ في `G_FIELD_STRUCT` و`G_FIELD_HASH` قبل `parse_expr`
+    لأن `G_EXTRA_C/D` تتغير أثناء تحليل القيمة.
+14. `E4` (`mov eax,imm32`) يصفّر `rax`؛ تسميات الدوال الديناميكية تُحفظ في `r8` قبل `CALL_LABEL`.
+15. استدعاءات الدوال المتداخلة تحفظ hash الدالة وعدد الوسائط على مكدس Stage-0.
+16. `emit_functions` يعيد تحميل `G_FUNC_COUNT` في كل دورة.
+17. `phdr2` في Stage-0 يبقى عند `0x405000`؛ وضعه عند `0x401000` كان يغطي كود Stage-0.
+
+### 14.5 أوامر تفقّد M3 على Kali x86-64
+
+```bash
+cd ~/Zvux
+make clean && make && make test        # النهاية: passed=15 failed=0
+
+./build/zvux0 tests/m3_str.zx    -o build/m3_str
+./build/zvux0 tests/m3_array.zx  -o build/m3_array
+./build/zvux0 tests/m3_ptr.zx    -o build/m3_ptr
+./build/zvux0 tests/m3_struct.zx -o build/m3_struct
+
+./build/m3_struct                 # 10 / 20 / 33
+
+readelf -h -l build/m3_struct     # اثنان PT_LOAD: R+X و R+W
+readelf -d build/m3_struct        # There is no dynamic section in this file.
+ldd build/m3_struct               # not a dynamic executable
+
+make inspect-m3                   # يفكّ كود build/m3_struct من 0x4000B0
+```
+
+### 14.6 حدود صادقة (بدون تجميل)
+
+- كل برنامج `.zx` يولّده المترجم هو **ELF64 Linux x86-64 فقط** في هذه المرحلة.
+  "كل الأنظمة والأجهزة" ما زالت هدفاً لمراحل لاحقة (PE32+ وbackend معماري آخر).
+- لا يوجد GC ولا فحص حدود للشرائح/المصفوفات: `a[5]` على مصفوفة طولها 3 يقرأ خانة مجاورة
+  من الإطار. هذا مقصود في M3 لتقليل الكود؛ سيُضاف في مرحلة التشخيص.
+- `&&` و`||` ما زالا غير short-circuit (من M2).
+- الـ structs لا تدعم التداخل ولا المعلومات الوصفية إلا في حدود 6 حقول i64 لكل struct.

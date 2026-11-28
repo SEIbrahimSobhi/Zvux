@@ -1,4 +1,4 @@
-# ZVUX Milestone 2 build file (M1 regressions included)
+# ZVUX Milestone 3 build file (M1 + M2 regressions included)
 # On x86-64 Kali: everything runs natively.
 # On other hosts (e.g. this ARM64 sandbox): qemu-user-static is used for tests.
 
@@ -9,7 +9,7 @@ else
 RUN := qemu-x86_64-static
 endif
 
-.PHONY: all test inspect inspect-m2 clean
+.PHONY: all test inspect inspect-m2 inspect-m3 clean
 
 all: build/zvux0
 
@@ -21,12 +21,13 @@ build/zvux0: bootstrap/stage0.asm
 test: build/zvux0
 	bash tests/run.sh
 
+# Generated code begins at file offset 0xB0 and is mapped at 0x4000B0.
 inspect: build/m1_arith
 	readelf -h -l build/m1_arith
 	readelf -d build/m1_arith
-	dd if=build/m1_arith of=build/m1_code.bin bs=1 skip=120
-	ndisasm -b64 -o0x400078 build/m1_code.bin || \
-	objdump -D -b binary -m i386:x86-64 --adjust-vma=0x400078 build/m1_code.bin
+	dd if=build/m1_arith of=build/m1_code.bin bs=1 skip=176
+	ndisasm -b64 -o0x4000b0 build/m1_code.bin || \
+	objdump -D -b binary -m i386:x86-64 --adjust-vma=0x4000b0 build/m1_code.bin
 
 build/m1_arith: build/zvux0 tests/m1_arith.zx
 	$(RUN) ./build/zvux0 tests/m1_arith.zx -o build/m1_arith
@@ -34,12 +35,22 @@ build/m1_arith: build/zvux0 tests/m1_arith.zx
 inspect-m2: build/m2_fn
 	readelf -h -l build/m2_fn
 	readelf -d build/m2_fn
-	dd if=build/m2_fn of=build/m2_code.bin bs=1 skip=120
-	ndisasm -b64 -o0x400078 build/m2_code.bin || \
-	objdump -D -b binary -m i386:x86-64 --adjust-vma=0x400078 build/m2_code.bin
+	dd if=build/m2_fn of=build/m2_code.bin bs=1 skip=176
+	ndisasm -b64 -o0x4000b0 build/m2_code.bin || \
+	objdump -D -b binary -m i386:x86-64 --adjust-vma=0x4000b0 build/m2_code.bin
 
 build/m2_fn: build/zvux0 tests/m2_fn.zx
 	$(RUN) ./build/zvux0 tests/m2_fn.zx -o build/m2_fn
+
+inspect-m3: build/m3_struct
+	readelf -h -l build/m3_struct
+	readelf -d build/m3_struct
+	dd if=build/m3_struct of=build/m3_code.bin bs=1 skip=176
+	ndisasm -b64 -o0x4000b0 build/m3_code.bin || \
+	objdump -D -b binary -m i386:x86-64 --adjust-vma=0x4000b0 build/m3_code.bin
+
+build/m3_struct: build/zvux0 tests/m3_struct.zx
+	$(RUN) ./build/zvux0 tests/m3_struct.zx -o build/m3_struct
 
 clean:
 	rm -rf build

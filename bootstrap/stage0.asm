@@ -21,7 +21,12 @@ BITS 64
 ORG 0x400000
 
 ; ---------------------------------------------------------------------------
-; ELF64 header (64 bytes) + one program header (56 bytes)
+; ELF64 header (64 bytes) + two program headers (2 * 56 bytes)
+;
+; The first PT_LOAD is R|X and contains the compiler itself.  The second
+; PT_LOAD is R|W and is a scratch mapping used only to keep the handwritten
+; ELF layout uniform with the programs we emit for .zx files.  All real
+; compiler storage comes from mmap(), not from this segment.
 ; ---------------------------------------------------------------------------
 elf_header:
     db 0x7F, 'E', 'L', 'F'      ; e_ident[0..3]  magic
@@ -33,13 +38,13 @@ elf_header:
     dw 2                        ; e_type     = ET_EXEC
     dw 0x3E                     ; e_machine  = EM_X86_64
     dd 1                        ; e_version
-    dq _start                   ; e_entry    = 0x400078
+    dq _start                   ; e_entry    = 0x4000B0
     dq phdr - $$                ; e_phoff    = 0x40
     dq 0                        ; e_shoff    = none
     dd 0                        ; e_flags
     dw 64                       ; e_ehsize
     dw 56                       ; e_phentsize
-    dw 1                        ; e_phnum
+    dw 2                        ; e_phnum
     dw 64                       ; e_shentsize
     dw 0                        ; e_shnum
     dw 0                        ; e_shstrndx
@@ -51,7 +56,17 @@ phdr:
     dq $$                       ; p_vaddr = 0x400000
     dq $$                       ; p_paddr
     dq file_end - $$            ; p_filesz
-    dq file_end - $$            ; p_memsz  (no .bss in M1)
+    dq file_end - $$            ; p_memsz
+    dq 0x1000                   ; p_align
+
+phdr2:
+    dd 1                        ; p_type  = PT_LOAD
+    dd 6                        ; p_flags = PF_R | PF_W
+    dq 0                        ; p_offset (same file page, harmless)
+    dq 0x405000                 ; p_vaddr (past the first load image)
+    dq 0x405000                 ; p_paddr
+    dq 0x1000                   ; p_filesz
+    dq 0x10000                  ; p_memsz
     dq 0x1000                   ; p_align
 
 ; ---------------------------------------------------------------------------
@@ -61,6 +76,9 @@ phdr:
 %define ARENA_TOKENS   0x00100000      ; 1 MiB = 32768 tokens * 32 bytes
 %define ARENA_SYMS     0x00200000      ; 128 KiB = 4096 symbols * 32 bytes
 %define ARENA_FUNCS    0x00220000      ; 16 KiB = 512 function records * 32 bytes
+%define ARENA_FTYPE    0x00224000      ; 4 KiB  = one return-type byte per function
+%define ARENA_STRUCTS  0x00225000      ; 44 KiB = struct descriptor table
+%define ARENA_DATA     0x00230000      ; 832 KiB static data + heap image for .zx
 %define ARENA_CODE     0x00300000      ; 2 MiB emitted x86-64 bytes
 %define ARENA_PATCHES  0x00500000      ; 384 KiB = 16384 patches * 24 bytes
 %define ARENA_ELF      0x00560000      ; 256 bytes output ELF header+phdr
@@ -97,6 +115,20 @@ phdr:
 %define G_FOR_AFTER_POS G_BASE+704
 %define G_ARG_COUNT    G_BASE+712
 %define G_CALL_HASH    G_BASE+720
+%define G_DATA_LEN     G_BASE+728
+%define G_EXPR_TYPE    G_BASE+736
+%define G_EXTRA_A      G_BASE+744
+%define G_EXTRA_B      G_BASE+752
+%define G_EXTRA_C      G_BASE+760
+%define G_EXTRA_D      G_BASE+768
+%define G_EXPR_AUX     G_BASE+776
+%define G_SLOT_COUNT   G_BASE+784
+%define G_STRUCT_COUNT G_BASE+792
+%define G_STR_LEN      G_BASE+800
+%define G_EXPR_BASE    G_BASE+808
+%define G_LET_HASH     G_BASE+816
+%define G_FIELD_STRUCT G_BASE+824
+%define G_FIELD_HASH   G_BASE+832
 
 ; Token layout: 32 bytes
 %define TK_KIND        0               ; u64
@@ -144,6 +176,27 @@ phdr:
 %define TK_ELSE        34
 %define TK_WHILE       35
 %define TK_FOR         36
+%define TK_STR         37
+%define TK_LBRACKET    38
+%define TK_RBRACKET    39
+%define TK_AMP         40
+%define TK_DOT         41
+%define TK_STRUCT      42
+%define TK_LENKW       43
+
+; Expression/symbol types (stored in G_EXPR_TYPE and symbol record +16)
+%define TY_INT         0
+%define TY_STR         1
+%define TY_ARRAY       2
+%define TY_SLICE       3
+%define TY_PTR         4
+%define TY_STRUCT      5
+
+; Struct table: 128 bytes per record, up to 32 structs, 6 fields each
+%define ST_SIZE        128
+%define ST_HASH        0
+%define ST_COUNT       8
+%define ST_FIELDS      16              ; 16 bytes per field: hash(8), slot offset(8)
 
 ; FNV-1a 64 hashes of the keywords
 %define HASH_LET       0x127284191dcc577a
@@ -157,6 +210,8 @@ phdr:
 %define HASH_ELSE      0x07f2b6c605332dd30
 %define HASH_WHILE     0xce87a3885811296e
 %define HASH_FOR       0xdcb27818fed9da90
+%define HASH_STRUCT    0xc318a9d898991720
+%define HASH_LEN       0x12726a191dcc2b4c
 
 ; Patch entry: 24 bytes
 %define P_IMM          0               ; u64 code offset of rel32 immediate
@@ -171,6 +226,7 @@ phdr:
 %define LBL_DONE       5
 %define LBL_NOSIGN     6
 %define LBL_WRITE      7
+%define LBL_PRINT_STR  8               ; 8..15 reserved for builtins
 
 ; ---------------------------------------------------------------------------
 ; Emitter macros -- these emit bytes into the generated program's CODE buffer
@@ -238,6 +294,9 @@ stage0_main:
     ja mmap_failed
     mov r15, rax                        ; r15 = arena base (never clobbered)
 
+    ; data image: the first 8 bytes hold the generated program's heap pointer
+    mov qword [r15+G_DATA_LEN], 8
+
     ; --- recover argc/argv saved in callee-saved registers by _start ---------
     mov rdi, r12                        ; argc
     mov rsi, r13                        ; argv
@@ -294,7 +353,8 @@ args_ready:
     ; --- lex the whole source ------------------------------------------------
     call lex_source
 
-    ; --- first pass: register every fn and assign its label -------------------
+    ; --- first pass: register struct layouts and function labels --------------
+    call register_structs
     call register_functions
 
     ; --- emit generated program ---------------------------------------------
@@ -328,6 +388,8 @@ args_ready:
     EB 0xEC
     E4 0x100
 
+    mov qword [r15+G_SYM_COUNT], 0
+    mov qword [r15+G_SLOT_COUNT], 0
     mov qword [r15+G_TOK_POS], 0
     call cur_tok
     mov r13, rax                        ; r13 = current token pointer
@@ -345,6 +407,10 @@ args_ready:
     mov rax, LBL_PRINT
     call set_label
     call emit_print_routine
+
+    mov rax, LBL_PRINT_STR
+    call set_label
+    call emit_print_str_routine
 
     ; --- resolve every rel32 patch ------------------------------------------
     call resolve_patches
@@ -378,6 +444,10 @@ lex_source:
     je .space
     cmp al, 10
     je .newline
+
+    ; string literal: "abc\n" -- decoded bytes go straight into the data image
+    cmp al, '"'
+    je .string
 
     ; comment: //
     cmp al, '/'
@@ -431,6 +501,80 @@ lex_source:
     inc r11
     mov r12, 1
     jmp .loop
+
+.string:
+    mov r9, r10                         ; absolute start pointer (opening quote)
+    mov r13, r12                        ; start column
+    inc r10
+    inc r12
+    mov rax, [r15+G_DATA_LEN]
+    mov [r15+G_EXTRA_A], rax            ; data offset of the first decoded byte
+    mov qword [r15+G_STR_LEN], 0        ; decoded length (without final NUL)
+.str_loop:
+    mov al, [r10]
+    test al, al
+    jz .str_bad
+    cmp al, '"'
+    je .str_end
+    cmp al, '\'
+    je .str_esc
+.str_emit:
+    call emit_data_byte
+    inc qword [r15+G_STR_LEN]
+    inc r10
+    inc r12
+    jmp .str_loop
+.str_esc:
+    inc r10
+    inc r12
+    mov al, [r10]
+    test al, al
+    jz .str_bad
+    cmp al, 'n'
+    je .esc_n
+    cmp al, 't'
+    je .esc_t
+    cmp al, '"'
+    je .esc_quote
+    cmp al, '\'
+    je .esc_slash
+    cmp al, '0'
+    je .esc_zero
+    jmp .str_bad
+.esc_n:
+    mov al, 10
+    jmp .str_emit
+.esc_t:
+    mov al, 9
+    jmp .str_emit
+.esc_quote:
+    mov al, '"'
+    jmp .str_emit
+.esc_slash:
+    mov al, '\'
+    jmp .str_emit
+.esc_zero:
+    xor al, al
+    jmp .str_emit
+.str_end:
+    inc r10                             ; consume closing quote
+    inc r12
+    xor al, al                          ; NUL terminator, not counted in length
+    call emit_data_byte
+    mov rax, TK_STR
+    mov rcx, [r15+G_EXTRA_A]            ; token value = data offset
+    mov rdx, [r15+G_STR_LEN]            ; token length = decoded length
+    mov [r15+G_TMP], rdx
+    mov rdx, r11                        ; line
+    mov r8, r13                         ; column
+    call token_tail
+    jmp .loop
+.str_bad:
+    mov [r15+G_LINE], r11
+    mov [r15+G_COL], r12
+    mov rbx, msg_badchar
+    mov r12, msg_badchar.len
+    call fatal
 
 .number:
     mov r9, r10                         ; absolute start pointer
@@ -506,6 +650,12 @@ lex_source:
     mov rbx, [hash_for]
     cmp rax, rbx
     je .kw_for
+    mov rbx, [hash_struct]
+    cmp rax, rbx
+    je .kw_struct
+    mov rbx, [hash_len]
+    cmp rax, rbx
+    je .kw_len
     mov rax, TK_IDENT
     mov rcx, r8
     call lex_emit_token
@@ -565,6 +715,16 @@ lex_source:
     xor rcx, rcx
     call lex_emit_token
     jmp .loop
+.kw_struct:
+    mov rax, TK_STRUCT
+    xor rcx, rcx
+    call lex_emit_token
+    jmp .loop
+.kw_len:
+    mov rax, TK_LENKW
+    xor rcx, rcx
+    call lex_emit_token
+    jmp .loop
 
 .operator:
     mov al, [r10]                       ; is_ident_start may have zeroed al
@@ -593,6 +753,12 @@ lex_source:
     je .op_semi
     cmp al, ','
     je .op_comma
+    cmp al, '['
+    je .op_lbracket
+    cmp al, ']'
+    je .op_rbracket
+    cmp al, '.'
+    je .op_dot
     cmp al, ':'
     je .op_colon
     cmp al, '='
@@ -640,7 +806,10 @@ lex_source:
     jmp .op_emit1
 .amp_check:
     cmp byte [r10+1], '&'
-    jne .badchar
+    je .amp_amp
+    mov rax, TK_AMP
+    jmp .op_emit1
+.amp_amp:
     mov rax, TK_ANDAND
     jmp .op_emit2
 .pipe_check:
@@ -684,6 +853,15 @@ lex_source:
     jmp .op_emit1
 .op_comma:
     mov rax, TK_COMMA
+    jmp .op_emit1
+.op_lbracket:
+    mov rax, TK_LBRACKET
+    jmp .op_emit1
+.op_rbracket:
+    mov rax, TK_RBRACKET
+    jmp .op_emit1
+.op_dot:
+    mov rax, TK_DOT
     jmp .op_emit1
 .op_colon:
     mov rax, TK_COLON
@@ -762,7 +940,13 @@ token_tail:
     mov [r14+TK_LINE], edx
     mov [r14+TK_COL], r8d
     mov [r14+TK_OFF], r9d
+    cmp qword [r14+TK_KIND], TK_STR
+    jne .token_generic_len
+    mov eax, [r15+G_STR_LEN]            ; decoded string length
+    jmp .token_store_len
+.token_generic_len:
     mov eax, [r15+G_TMP]
+.token_store_len:
     mov [r14+TK_LEN], eax
     inc qword [r15+G_TOK_COUNT]
     ret
@@ -836,6 +1020,172 @@ emit_dword:
     lea rdx, [r15+ARENA_CODE+rdi]
     mov [rdx], eax
     add qword [r15+G_CODE_LEN], 4
+    ret
+
+; ---- small x86-64 instruction helpers used by M3 ---------------------------
+emit_load_disp8:                         ; rax=disp -> mov eax,[rbp+disp8]
+    mov cl, al                          ; keep the disp8 before EB clobbers al
+    EB 0x8B
+    EB 0x45
+    mov al, cl
+    call emit_byte
+    ret
+
+emit_load_disp32:                        ; rax=disp -> mov eax,[rbp+disp32]
+    mov rcx, rax                        ; EB clobbers al, so save the disp32
+    EB 0x8B
+    EB 0x85
+    mov eax, ecx
+    call emit_dword
+    ret
+
+emit_lea_disp32:                         ; rax=disp -> lea rax,[rbp+disp32]
+    mov rcx, rax
+    EB 0x48
+    EB 0x8D
+    EB 0x85
+    mov eax, ecx
+    call emit_dword
+    ret
+
+emit_store_eax_disp32:                   ; rax=disp -> mov [rbp+disp32],eax
+    mov rcx, rax
+    EB 0x89
+    EB 0x85
+    mov eax, ecx
+    call emit_dword
+    ret
+
+emit_load_qword_disp32:                  ; rax=disp -> mov rax,[rbp+disp32]
+    mov rcx, rax
+    EB 0x48
+    EB 0x8B
+    EB 0x85
+    mov eax, ecx
+    call emit_dword
+    ret
+
+emit_store_rax_disp32:                   ; rax=disp -> mov [rbp+disp32],rax
+    mov rcx, rax
+    EB 0x48
+    EB 0x89
+    EB 0x85
+    mov eax, ecx
+    call emit_dword
+    ret
+
+emit_sub_eax_disp32:                     ; rax=disp -> sub eax,[rbp+disp32]
+    mov rcx, rax
+    EB 0x2B
+    EB 0x85
+    mov eax, ecx
+    call emit_dword
+    ret
+
+emit_mov_eax_imm:                        ; eax=value -> mov eax,imm32
+    mov ecx, eax                        ; EB clobbers al, so save the value
+    EB 0xB8
+    mov eax, ecx
+    call emit_dword
+    ret
+
+emit_shl_eax_3:                          ; shl eax,3
+    EB 0xC1
+    EB 0xE0
+    EB 0x03
+    ret
+
+emit_mov_rdx_rax:                        ; mov rdx,rax
+    EB 0x48
+    EB 0x89
+    EB 0xC2
+    ret
+
+emit_add_rax_rdx:                        ; add rax,rdx
+    EB 0x48
+    EB 0x01
+    EB 0xD0
+    ret
+
+emit_pop_rcx:                            ; pop rcx
+    EB 0x59
+    ret
+
+emit_shl_rcx_3:                          ; shl rcx,3
+    EB 0x48
+    EB 0xC1
+    EB 0xE1
+    EB 0x03
+    ret
+
+emit_add_rax_rcx:                        ; add rax,rcx
+    EB 0x48
+    EB 0x01
+    EB 0xC8
+    ret
+
+emit_load_eax_ptr:                       ; mov eax,[rax]
+    EB 0x8B
+    EB 0x00
+    ret
+
+emit_loadzx_eax_ptr:                     ; movzx eax,byte [rax]
+    EB 0x0F
+    EB 0xB6
+    EB 0x00
+    ret
+
+emit_store_edx_ptr:                      ; mov [rax],edx
+    EB 0x89
+    EB 0x10
+    ret
+
+set_int_type:
+    mov qword [r15+G_EXPR_TYPE], TY_INT
+    mov qword [r15+G_EXPR_AUX], 0
+    ret
+
+; ---- static data image for the generated program ---------------------------
+emit_data_byte:                          ; al -> one byte at ARENA_DATA
+    mov rdx, [r15+G_DATA_LEN]
+    mov [r15+ARENA_DATA+rdx], al
+    inc qword [r15+G_DATA_LEN]
+    ret
+
+emit_data_dword:                         ; eax -> four bytes
+    mov rdx, [r15+G_DATA_LEN]
+    lea rcx, [r15+ARENA_DATA+rdx]
+    mov [rcx], eax
+    add qword [r15+G_DATA_LEN], 4
+    ret
+
+emit_data_qword:                         ; rax -> eight bytes
+    mov rdx, [r15+G_DATA_LEN]
+    lea rcx, [r15+ARENA_DATA+rdx]
+    mov [rcx], rax
+    add qword [r15+G_DATA_LEN], 8
+    ret
+
+align_data_16:
+    mov rax, [r15+G_DATA_LEN]
+    and rax, 15
+    jz .done
+    mov rcx, 16
+    sub rcx, rax
+.loop:
+    xor eax, eax
+    call emit_data_byte
+    dec rcx
+    jnz .loop
+.done:
+    ret
+
+emit_data_addr:                          ; rax = data offset -> emit mov eax,addr32
+    add rax, 0x401000
+    mov rcx, rax
+    EB 0xB8
+    mov eax, ecx
+    call emit_dword
     ret
 
 add_patch:                              ; rax=label index, rcx=direct target
@@ -931,7 +1281,7 @@ register_functions:
     jmp .find_body
 .found:
     mov r10, [r15+G_FUNC_COUNT]
-    cmp r10, 56                         ; labels 8..63 are free for functions
+    cmp r10, 48                         ; labels 16..63 are free for functions
     jge .bad
     lea r11, [r15+ARENA_FUNCS]
     mov r12, r10
@@ -939,7 +1289,7 @@ register_functions:
     add r11, r12
     mov [r11], r8                       ; hash
     mov rax, r10
-    add rax, 8
+    add rax, 16
     mov [r11+8], rax                    ; label index
     mov [r11+16], r9                    ; token index of '{'
     mov r12, rcx
@@ -955,6 +1305,134 @@ register_functions:
     mov rbx, msg_badfn
     mov r12, msg_badfn.len
     call fatal
+
+; ---- struct table: first pass over `struct Name { field: type, ... }` ------
+register_structs:
+    xor rcx, rcx                        ; token index
+.rs_loop:
+    mov rax, rcx
+    call tok_at
+    mov rdx, [rax+TK_KIND]
+    cmp rdx, TK_EOF
+    je .done
+    cmp rdx, TK_STRUCT
+    jne .next
+    mov rax, rcx
+    inc rax
+    call tok_at
+    cmp qword [rax+TK_KIND], TK_IDENT
+    jne .bad
+    mov r8, [rax+TK_VAL]                ; struct name hash
+    mov r9, rcx
+    add r9, 2
+.rs_find_brace:
+    mov rax, r9
+    call tok_at
+    mov rdx, [rax+TK_KIND]
+    cmp rdx, TK_LBRACE
+    je .found_brace
+    cmp rdx, TK_EOF
+    je .bad
+    inc r9
+    jmp .rs_find_brace
+.found_brace:
+    mov r11, [r15+G_STRUCT_COUNT]
+    cmp r11, 32
+    jge .bad
+    lea r10, [r15+ARENA_STRUCTS]
+    imul rax, r11, ST_SIZE
+    add r10, rax                        ; r10 = this struct record
+    mov [r10+ST_HASH], r8
+    mov qword [r10+ST_COUNT], 0
+    mov r12, r9                         ; token cursor inside the braces
+.rs_field_loop:
+    inc r12
+    mov rax, r12
+    call tok_at
+    mov rdx, [rax+TK_KIND]
+    cmp rdx, TK_RBRACE
+    je .fields_done
+    cmp rdx, TK_EOF
+    je .bad
+    cmp rdx, TK_IDENT
+    jne .rs_field_loop
+    mov rax, r12
+    inc rax
+    call tok_at
+    cmp qword [rax+TK_KIND], TK_COLON
+    jne .rs_field_loop
+    mov r8, [r15+G_STRUCT_COUNT]
+    imul r8, r8, ST_SIZE
+    lea rdx, [r15+ARENA_STRUCTS+r8]
+    mov r8, [r10+ST_COUNT]
+    cmp r8, 6
+    jge .bad
+    shl r8, 4
+    lea r8, [rdx+ST_FIELDS+r8]
+    mov rax, r12
+    call tok_at
+    mov rax, [rax+TK_VAL]
+    mov [r8], rax                       ; field name hash
+    mov rax, [r10+ST_COUNT]
+    shl rax, 3
+    mov [r8+8], rax                     ; 8-byte slot offset
+    inc qword [r10+ST_COUNT]
+    jmp .rs_field_loop
+.next:
+    inc rcx
+    jmp .rs_loop
+.fields_done:
+    inc qword [r15+G_STRUCT_COUNT]
+    mov rcx, r12
+    jmp .rs_loop
+.done:
+    ret
+.bad:
+    mov rbx, msg_badstruct
+    mov r12, msg_badstruct.len
+    call fatal
+
+find_struct:                            ; rax=hash -> rax=index or -1
+    xor rcx, rcx
+.loop:
+    cmp rcx, [r15+G_STRUCT_COUNT]
+    jge .no
+    lea rdx, [r15+ARENA_STRUCTS]
+    imul r8, rcx, ST_SIZE
+    add rdx, r8
+    cmp [rdx+ST_HASH], rax
+    je .yes
+    inc rcx
+    jmp .loop
+.yes:
+    mov rax, rcx
+    ret
+.no:
+    mov rax, -1
+    ret
+
+find_field:                             ; rax=struct index, rbx=field hash -> offset
+    lea rdx, [r15+ARENA_STRUCTS]
+    imul r8, rax, ST_SIZE
+    add rdx, r8
+    mov rcx, [rdx+ST_COUNT]
+    xor r9, r9
+.loop:
+    cmp r9, rcx
+    jge .no
+    mov r10, r9
+    shl r10, 4
+    lea r10, [rdx+ST_FIELDS+r10]
+    cmp [r10], rbx
+    je .yes
+    inc r9
+    jmp .loop
+.yes:
+    mov rax, [r10+8]
+    ret
+.no:
+    mov rax, -1
+    ret
 
 find_func:                              ; rax=hash -> rax=label or -1
     xor rcx, rcx
@@ -988,6 +1466,7 @@ emit_functions:
     mov rax, [rbp+8]
     call set_label
     mov qword [r15+G_SYM_COUNT], 0
+    mov qword [r15+G_SLOT_COUNT], 0
     mov qword [r15+G_IN_FUNC], 1
     ; prologue: push rbp / mov rbp,rsp / sub rsp,0x100 (32 locals)
     EB 0x55
@@ -1017,6 +1496,8 @@ emit_functions:
     mov r9, rax                         ; emit_arg_store expects r9 = arg index
     call emit_arg_store
     mov rax, rbx
+    mov rcx, TY_INT
+    xor rdx, rdx
     call add_sym
     inc qword [r15+G_PARAM_CNT]
 .skip:
@@ -1144,13 +1625,21 @@ parse_statement:
     je .for
     cmp rax, TK_FN
     je .fn_decl
+    cmp rax, TK_STRUCT
+    je .fn_decl                         ; struct bodies are skipped the same way
     cmp rax, TK_LBRACE
     je .block
     cmp rax, TK_SEMI
     je .empty
+    cmp rax, TK_STAR
+    je .assign                          ; *p = expr
     cmp rax, TK_IDENT
     jne .bad
     cmp qword [r13+32+TK_KIND], TK_EQ   ; lookahead: name '='
+    je .assign
+    cmp qword [r13+32+TK_KIND], TK_LBRACKET
+    je .assign
+    cmp qword [r13+32+TK_KIND], TK_DOT
     je .assign
     jmp .bad
 .let:
@@ -1228,26 +1717,132 @@ skip_fn_decl:                           ; skip a whole fn definition token range
     ret
 
 parse_assign:
-    mov rbx, [r13+TK_VAL]               ; variable name hash
-    call next_tok                       ; consume name
+    cmp qword [r13+TK_KIND], TK_STAR
+    je .ptr_store
+    cmp qword [r13+32+TK_KIND], TK_LBRACKET
+    je .index_store
+    cmp qword [r13+32+TK_KIND], TK_DOT
+    je .field_store
+
+    ; plain scalar / string / pointer variable assignment
+    mov rbx, [r13+TK_VAL]
+    call next_tok
     mov rax, TK_EQ
     call expect
     mov r12d, 1
     call parse_expr
     mov rax, rbx
-    call lookup
+    call lookup_entry
     cmp rax, -1
-    jne .found
+    je .unknown
+    mov rax, [rax+8]
+    call emit_store_eax_disp32
+    ret
+
+.ptr_store:
+    call next_tok                       ; consume '*'
+    cmp qword [r13+TK_KIND], TK_IDENT
+    jne .unknown
+    mov rax, [r13+TK_VAL]
+    call lookup_entry
+    cmp rax, -1
+    je .unknown
+    mov r8, rax
+    call next_tok                       ; consume pointer name
+    mov rax, TK_EQ
+    call expect
+    mov r12d, 1
+    call parse_expr                     ; eax = value
+    EB 0x89                             ; mov edx,eax
+    EB 0xC2
+    mov rax, [r8+8]                     ; slot holding the address
+    call emit_load_qword_disp32
+    call emit_store_edx_ptr
+    ret
+
+.index_store:
+    mov rax, [r13+TK_VAL]
+    call lookup_entry
+    cmp rax, -1
+    je .unknown
+    mov r8, rax
+    mov rax, [r8+8]
+    mov [r15+G_EXTRA_A], rax
+    mov rax, [r8+16]
+    mov [r15+G_EXTRA_B], rax
+    call next_tok
+    mov rax, TK_LBRACKET
+    call expect
+    mov r12d, 1
+    call parse_expr                     ; eax = index
+    EB 0x50                             ; push rax (index)
+    mov rax, TK_RBRACKET
+    call expect
+    mov rax, TK_EQ
+    call expect
+    mov r12d, 1
+    call parse_expr                     ; eax = value
+    EB 0x89                             ; mov edx,eax
+    EB 0xC2
+    call emit_pop_rcx
+    mov rbx, [r15+G_EXTRA_B]
+    cmp rbx, TY_ARRAY
+    je .istore_array
+    cmp rbx, TY_SLICE
+    je .istore_slice
+    jmp .unknown
+.istore_array:
+    mov rax, [r15+G_EXTRA_A]
+    call emit_lea_disp32
+    jmp .istore_tail
+.istore_slice:
+    mov rax, [r15+G_EXTRA_A]
+    call emit_load_qword_disp32
+.istore_tail:
+    call emit_shl_rcx_3
+    call emit_add_rax_rcx
+    call emit_store_edx_ptr
+    ret
+
+.field_store:
+    mov rax, [r13+TK_VAL]
+    call lookup_entry
+    cmp rax, -1
+    je .unknown
+    mov r8, rax
+    cmp qword [r8+16], TY_STRUCT
+    jne .unknown
+    mov rax, [r8+24]
+    mov [r15+G_EXTRA_A], rax            ; struct index
+    mov rax, [r8+8]
+    mov [r15+G_EXTRA_B], rax            ; struct base displacement
+    call next_tok
+    mov rax, TK_DOT
+    call expect
+    cmp qword [r13+TK_KIND], TK_IDENT
+    jne .unknown
+    mov rax, [r13+TK_VAL]
+    mov [r15+G_FIELD_HASH], rax         ; field hash survives parse_expr
+    mov rax, [r15+G_EXTRA_A]
+    mov [r15+G_FIELD_STRUCT], rax       ; struct index survives parse_expr
+    call next_tok
+    mov rax, TK_EQ
+    call expect
+    mov r12d, 1
+    call parse_expr
+    mov rax, [r15+G_FIELD_STRUCT]
+    mov rbx, [r15+G_FIELD_HASH]
+    call find_field
+    cmp rax, -1
+    je .unknown
+    add rax, [r15+G_EXTRA_B]
+    call emit_store_eax_disp32
+    ret
+
+.unknown:
     mov rbx, msg_unknown_var
     mov r12, msg_unknown_var.len
     call fatal
-.found:
-    mov rcx, rax
-    EB 0x89                             ; mov [rbp+disp8],eax
-    EB 0x45
-    mov al, cl
-    call emit_byte
-    ret
 
 parse_return:
     cmp qword [r15+G_IN_FUNC], 0
@@ -1446,18 +2041,42 @@ parse_let:
     call fatal
 .name_ok:
     mov rbx, [r13+TK_VAL]               ; name hash
+    mov [r15+G_LET_HASH], rbx           ; parse_expr may clobber rbx
     call next_tok
     mov rax, TK_EQ
     call expect
     mov r12d, 1
     call parse_expr                     ; generated eax holds value
-    mov rax, rbx
+    mov rax, [r15+G_LET_HASH]
+    mov rcx, [r15+G_EXPR_TYPE]
+    mov rdx, [r15+G_EXPR_AUX]
     call add_sym                        ; rax = negative stack displacement
-    mov rcx, rax
+    mov rcx, rax                        ; keep the displacement across type checks
+    mov r8, [r15+G_EXPR_TYPE]
+    cmp r8, TY_ARRAY
+    je .aggregate
+    cmp r8, TY_SLICE
+    je .aggregate
+    cmp r8, TY_STRUCT
+    je .aggregate
+    cmp r8, TY_PTR
+    je .ptr_store
     EB 0x89                             ; mov [rbp+disp8],eax
     EB 0x45
     mov al, cl
     call emit_byte
+    ret
+.ptr_store:
+    mov rax, rcx
+    call emit_store_rax_disp32           ; pointers are full 64-bit addresses
+    ret
+.aggregate:
+    ; The value in eax is already the base address of the inline aggregate.
+    ; Point the symbol at that block instead of storing a pointer to it.
+    mov rax, [r15+G_LET_HASH]
+    call lookup_entry
+    mov rdx, [r15+G_EXPR_BASE]
+    mov [rax+8], rdx
     ret
 
 parse_print:
@@ -1468,8 +2087,16 @@ parse_print:
     call parse_expr
     mov rax, TK_RPAREN
     call expect
-    EB 0x89                             ; mov edi,eax
+    EB 0x89                             ; mov edi,eax (pointer or integer)
     EB 0xC7
+    cmp qword [r15+G_EXPR_TYPE], TY_STR
+    jne .print_int
+    EB 0xBE                             ; mov esi,imm32 (string length)
+    mov eax, [r15+G_EXPR_AUX]
+    call emit_dword
+    CALL_LABEL LBL_PRINT_STR
+    ret
+.print_int:
     CALL_LABEL LBL_PRINT
     ret
 
@@ -1777,6 +2404,7 @@ parse_expr:
     jmp .ploop
 .done_op:
     pop r12
+    call set_int_type
     ret
 
 parse_primary:
@@ -1787,8 +2415,18 @@ parse_primary:
     je .true
     cmp rax, TK_FALSE
     je .false
+    cmp rax, TK_STR
+    je .str
     cmp rax, TK_BANG
     je .bang
+    cmp rax, TK_AMP
+    je .amp
+    cmp rax, TK_STAR
+    je .star
+    cmp rax, TK_LBRACKET
+    je .array
+    cmp rax, TK_LENKW
+    je .len
     cmp rax, TK_IDENT
     je .ident
     cmp rax, TK_LPAREN
@@ -1796,22 +2434,24 @@ parse_primary:
     mov rbx, msg_expr
     mov r12, msg_expr.len
     call fatal
+
 .int:
-    mov rcx, [r13+TK_VAL]
-    EB 0xB8                             ; mov eax,imm32
-    mov eax, ecx
-    call emit_dword
+    mov eax, [r13+TK_VAL]
+    call emit_mov_eax_imm
     call next_tok
+    call set_int_type
     ret
 .true:
     EB 0xB8
     E4 1
     call next_tok
+    call set_int_type
     ret
 .false:
     EB 0xB8
     E4 0
     call next_tok
+    call set_int_type
     ret
 .bang:
     call next_tok
@@ -1825,24 +2465,408 @@ parse_primary:
     EB 0x0F                             ; movzx eax,al
     EB 0xB6
     EB 0xC0
+    call set_int_type
+    ret
+.str:
+    mov rax, [r13+TK_VAL]
+    call emit_data_addr                 ; mov eax, address of decoded bytes
+    mov eax, dword [r13+TK_LEN]
+    mov [r15+G_EXPR_AUX], rax
+    mov qword [r15+G_EXPR_TYPE], TY_STR
+    call next_tok
+    cmp qword [r13+TK_KIND], TK_LBRACKET
+    je .str_index
+    ret
+.str_index:
+    EB 0x50                             ; push rax (string base)
+    call next_tok
+    mov r12d, 1
+    call parse_expr
+    EB 0x89                             ; mov ecx,eax (byte index)
+    EB 0xC1
+    call emit_pop_rcx
+    call emit_add_rax_rcx
+    call emit_loadzx_eax_ptr
+    mov rax, TK_RBRACKET
+    call expect
+    call set_int_type
+    ret
+.amp:
+    call next_tok
+    cmp qword [r13+TK_KIND], TK_IDENT
+    jne .bad_ident
+    mov rax, [r13+TK_VAL]
+    call lookup_entry
+    cmp rax, -1
+    je .bad_ident
+    mov r8, rax
+    mov rax, [r8+8]
+    call emit_lea_disp32
+    mov rax, [r8+16]                    ; pointee type
+    mov [r15+G_EXPR_AUX], rax
+    mov qword [r15+G_EXPR_TYPE], TY_PTR
+    call next_tok
+    ret
+.star:
+    call next_tok
+    mov r12d, 7
+    call parse_expr
+    call emit_load_eax_ptr
+    call set_int_type
+    ret
+.array:
+    ; count elements first so the whole array occupies one contiguous block
+    mov rax, [r15+G_TOK_POS]
+    inc rax
+    mov rcx, rax
+    xor r8, r8                          ; bracket nesting depth
+    mov r9, 1                           ; element count
+.arr_count:
+    mov rax, rcx
+    call tok_at
+    mov rdx, [rax+TK_KIND]
+    cmp rdx, TK_EOF
+    je .bad_expr
+    cmp rdx, TK_LBRACKET
+    je .arr_nest_in
+    cmp rdx, TK_RBRACKET
+    je .arr_nest_out
+    cmp rdx, TK_COMMA
+    jne .arr_scan_next
+    test r8, r8
+    jnz .arr_scan_next
+    inc r9
+.arr_scan_next:
+    inc rcx
+    jmp .arr_count
+.arr_nest_in:
+    inc r8
+    inc rcx
+    jmp .arr_count
+.arr_nest_out:
+    test r8, r8
+    jnz .arr_nest_dec
+    jmp .arr_count_done
+.arr_nest_dec:
+    dec r8
+    inc rcx
+    jmp .arr_count
+.arr_count_done:
+    mov rax, r9
+    call alloc_slots
+    mov [r15+G_EXTRA_A], rax            ; base displacement
+    mov [r15+G_EXTRA_B], r9             ; element count
+    mov qword [r15+G_EXTRA_C], 0        ; current element index
+    call next_tok                       ; consume '['
+.arr_loop:
+    mov r12d, 1
+    call parse_expr
+    mov rax, [r15+G_EXTRA_A]
+    mov rcx, [r15+G_EXTRA_C]
+    shl rcx, 3
+    add rax, rcx
+    call emit_store_eax_disp32
+    inc qword [r15+G_EXTRA_C]
+    cmp qword [r13+TK_KIND], TK_COMMA
+    jne .arr_finish
+    call next_tok
+    jmp .arr_loop
+.arr_finish:
+    mov rax, TK_RBRACKET
+    call expect
+    mov rax, [r15+G_EXTRA_A]
+    mov [r15+G_EXPR_BASE], rax
+    call emit_lea_disp32
+    mov rax, [r15+G_EXTRA_B]
+    mov [r15+G_EXPR_AUX], rax
+    mov qword [r15+G_EXPR_TYPE], TY_ARRAY
+    ret
+.len:
+    call next_tok
+    mov rax, TK_LPAREN
+    call expect
+    cmp qword [r13+TK_KIND], TK_STR
+    je .len_str
+    cmp qword [r13+TK_KIND], TK_IDENT
+    je .len_ident
+    jmp .bad_expr
+.len_str:
+    mov eax, [r13+TK_LEN]
+    call emit_mov_eax_imm
+    call next_tok
+    jmp .len_done
+.len_ident:
+    mov rax, [r13+TK_VAL]
+    call lookup_entry
+    cmp rax, -1
+    je .bad_ident
+    mov r8, rax
+    mov rax, [r8+16]
+    cmp rax, TY_SLICE
+    je .len_slice
+    mov rax, [r8+24]
+    call emit_mov_eax_imm
+    jmp .len_next
+.len_slice:
+    mov rax, [r8+8]
+    add rax, 8
+    call emit_load_disp32
+.len_next:
+    call next_tok
+.len_done:
+    mov rax, TK_RPAREN
+    call expect
+    call set_int_type
     ret
 .ident:
     cmp qword [r13+32+TK_KIND], TK_LPAREN
     je .call
+    cmp qword [r13+32+TK_KIND], TK_LBRACE
+    je .struct_lit
+    cmp qword [r13+32+TK_KIND], TK_LBRACKET
+    je .index_pre
+    cmp qword [r13+32+TK_KIND], TK_DOT
+    je .field
     mov rax, [r13+TK_VAL]
-    call lookup
+    call lookup_entry
     cmp rax, -1
-    jne .found
+    je .bad_ident
+    mov r8, rax
+    mov rax, [r8+16]
+    cmp rax, TY_ARRAY
+    je .ident_aggregate
+    cmp rax, TY_SLICE
+    je .ident_aggregate
+    cmp rax, TY_STRUCT
+    je .ident_aggregate
+    cmp rax, TY_PTR
+    je .ident_ptr
+    mov rax, [r8+8]
+    call emit_load_disp32
+    jmp .ident_type
+.ident_ptr:
+    mov rax, [r8+8]
+    call emit_load_qword_disp32
+    jmp .ident_type
+.ident_aggregate:
+    mov rax, [r8+8]
+    mov [r15+G_EXPR_BASE], rax
+    call emit_lea_disp32
+.ident_type:
+    mov rax, [r8+16]
+    mov [r15+G_EXPR_TYPE], rax
+    mov rax, [r8+24]
+    mov [r15+G_EXPR_AUX], rax
+    call next_tok
+    ret
+.bad_ident:
     mov rbx, msg_unknown_var
     mov r12, msg_unknown_var.len
     call fatal
-.found:
-    mov rcx, rax
-    EB 0x8B                             ; mov eax,[rbp+disp8]
-    EB 0x45
-    mov al, cl
-    call emit_byte
+.bad_expr:
+    mov rbx, msg_expr
+    mov r12, msg_expr.len
+    call fatal
+.field:
+    mov rax, [r13+TK_VAL]
+    call lookup_entry
+    cmp rax, -1
+    je .bad_ident
+    mov r8, rax
+    cmp qword [r8+16], TY_STRUCT
+    jne .bad_ident
+    mov rax, [r8+24]
+    mov [r15+G_EXTRA_A], rax            ; struct index
+    mov rax, [r8+8]
+    mov [r15+G_EXTRA_B], rax            ; struct base displacement
     call next_tok
+    mov rax, TK_DOT
+    call expect
+    cmp qword [r13+TK_KIND], TK_IDENT
+    jne .bad_ident
+    mov rbx, [r13+TK_VAL]
+    mov rax, [r15+G_EXTRA_A]
+    call find_field
+    cmp rax, -1
+    je .bad_ident
+    add rax, [r15+G_EXTRA_B]
+    call emit_load_disp32
+    call next_tok
+    call set_int_type
+    ret
+.struct_lit:
+    mov rax, [r13+TK_VAL]
+    mov rbx, rax                        ; keep struct hash for later checks
+    call find_struct
+    cmp rax, -1
+    je .bad_struct
+    mov [r15+G_EXTRA_A], rax            ; struct index
+    lea rdx, [r15+ARENA_STRUCTS]
+    imul r8, rax, ST_SIZE
+    add rdx, r8
+    mov rcx, [rdx+ST_COUNT]
+    mov [r15+G_EXTRA_C], rcx            ; field count
+    mov rax, rcx
+    call alloc_slots
+    mov [r15+G_EXTRA_B], rax            ; base displacement
+    call next_tok                       ; consume struct name
+    mov rax, TK_LBRACE
+    call expect
+.sl_loop:
+    cmp qword [r13+TK_KIND], TK_RBRACE
+    je .sl_finish
+    cmp qword [r13+TK_KIND], TK_IDENT
+    jne .bad_struct
+    mov rax, [r13+TK_VAL]
+    mov [r15+G_FIELD_HASH], rax         ; field hash survives parse_expr
+    mov rax, [r15+G_EXTRA_A]
+    mov [r15+G_FIELD_STRUCT], rax       ; struct index survives parse_expr
+    call next_tok
+    mov rax, TK_COLON
+    call expect
+    mov r12d, 1
+    call parse_expr
+    mov rax, [r15+G_FIELD_STRUCT]
+    mov rbx, [r15+G_FIELD_HASH]
+    call find_field
+    cmp rax, -1
+    je .bad_struct
+    add rax, [r15+G_EXTRA_B]
+    call emit_store_eax_disp32
+    cmp qword [r13+TK_KIND], TK_COMMA
+    jne .sl_finish
+    call next_tok
+    jmp .sl_loop
+.sl_finish:
+    mov rax, TK_RBRACE
+    call expect
+    mov rax, [r15+G_EXTRA_B]
+    mov [r15+G_EXPR_BASE], rax
+    call emit_lea_disp32
+    mov rax, [r15+G_EXTRA_A]
+    mov [r15+G_EXPR_AUX], rax
+    mov qword [r15+G_EXPR_TYPE], TY_STRUCT
+    ret
+.bad_struct:
+    mov rbx, msg_badstruct
+    mov r12, msg_badstruct.len
+    call fatal
+.index_pre:
+    mov rax, [r13+TK_VAL]
+    call lookup_entry
+    cmp rax, -1
+    je .bad_ident
+    mov r8, rax
+    mov rax, [r8+8]
+    mov [r15+G_EXTRA_A], rax            ; symbol displacement
+    mov rax, [r8+16]
+    mov [r15+G_EXTRA_B], rax            ; symbol type
+    mov rax, [r8+24]
+    mov [r15+G_EXTRA_C], rax            ; symbol aux
+    call next_tok
+    mov rax, TK_LBRACKET
+    call expect
+    mov r12d, 1
+    call parse_expr                     ; low bound / index
+    cmp qword [r13+TK_KIND], TK_COLON
+    je .slice_hi
+    EB 0x50                             ; push rax (index)
+    mov rbx, [r15+G_EXTRA_B]
+    cmp rbx, TY_ARRAY
+    je .idx_array
+    cmp rbx, TY_SLICE
+    je .idx_slice
+    cmp rbx, TY_STR
+    je .idx_str
+    jmp .bad_ident
+.idx_array:
+    mov rax, [r15+G_EXTRA_A]
+    call emit_lea_disp32
+    jmp .idx_tail_shift
+.idx_slice:
+    mov rax, [r15+G_EXTRA_A]
+    call emit_load_qword_disp32
+    jmp .idx_tail_shift
+.idx_str:
+    mov rax, [r15+G_EXTRA_A]
+    call emit_load_disp32
+    jmp .idx_tail_noshift
+.idx_tail_shift:
+    call emit_pop_rcx
+    call emit_shl_rcx_3
+    call emit_add_rax_rcx
+    call emit_load_eax_ptr
+    jmp .idx_done
+.idx_tail_noshift:
+    call emit_pop_rcx
+    call emit_add_rax_rcx
+    call emit_loadzx_eax_ptr
+.idx_done:
+    mov rax, TK_RBRACKET
+    call expect
+    call set_int_type
+    ret
+.slice_hi:
+    mov rax, 4
+    call alloc_slots
+    mov [r15+G_EXTRA_D], rax            ; slice descriptor displacement
+    mov rax, [r15+G_EXTRA_D]
+    add rax, 16
+    call emit_store_eax_disp32           ; save low bound (still in eax)
+    call next_tok
+    mov r12d, 1
+    call parse_expr                     ; high bound
+    mov rax, [r15+G_EXTRA_D]
+    add rax, 24
+    call emit_store_eax_disp32
+    mov rax, TK_RBRACKET
+    call expect
+    mov rax, [r15+G_EXTRA_D]
+    add rax, 16
+    call emit_load_disp32                ; eax = low
+    mov rbx, [r15+G_EXTRA_B]
+    cmp rbx, TY_STR
+    je .slice_noshift
+    call emit_shl_eax_3
+.slice_noshift:
+    call emit_mov_rdx_rax
+    mov rbx, [r15+G_EXTRA_B]
+    cmp rbx, TY_ARRAY
+    je .slice_src_array
+    cmp rbx, TY_SLICE
+    je .slice_src_slice
+    cmp rbx, TY_STR
+    je .slice_src_str
+    jmp .bad_ident
+.slice_src_array:
+    mov rax, [r15+G_EXTRA_A]
+    call emit_lea_disp32
+    jmp .slice_base_done
+.slice_src_slice:
+    mov rax, [r15+G_EXTRA_D]
+    call emit_load_qword_disp32
+    jmp .slice_base_done
+.slice_src_str:
+    mov rax, [r15+G_EXTRA_A]
+    call emit_load_disp32
+.slice_base_done:
+    call emit_add_rax_rdx
+    mov rax, [r15+G_EXTRA_D]
+    call emit_store_rax_disp32
+    mov rax, [r15+G_EXTRA_D]
+    add rax, 24
+    call emit_load_disp32                ; eax = high
+    mov rax, [r15+G_EXTRA_D]
+    add rax, 16
+    call emit_sub_eax_disp32             ; high - low
+    mov rax, [r15+G_EXTRA_D]
+    add rax, 8
+    call emit_store_eax_disp32
+    mov rax, [r15+G_EXTRA_D]
+    mov [r15+G_EXPR_BASE], rax
+    call emit_lea_disp32
+    mov qword [r15+G_EXPR_TYPE], TY_SLICE
+    mov qword [r15+G_EXPR_AUX], 0
     ret
 .call:
     mov rax, [r13+TK_VAL]
@@ -1907,6 +2931,7 @@ parse_primary:
     mov r8, rax                         ; E4 (mov eax,0) would zero rax
     CALL_LABEL r8                       ; keep the label index in r8 instead
     add rsp, 16                         ; drop count + saved function hash
+    call set_int_type
     ret
 .too_many_args:
     mov rbx, msg_args
@@ -1920,7 +2945,37 @@ parse_primary:
     call expect
     ret
 
-lookup:                                 ; rax=hash -> rax=offset or -1
+alloc_slot:                             ; -> rax = next 8-byte stack displacement
+    mov rax, [r15+G_SLOT_COUNT]
+    cmp rax, 32
+    jge .too_many
+    inc rax
+    inc qword [r15+G_SLOT_COUNT]
+    neg rax
+    shl rax, 3
+    ret
+.too_many:
+    mov rbx, msg_too_many
+    mov r12, msg_too_many.len
+    call fatal
+
+alloc_slots:                            ; rax=count -> rax = base displacement
+    mov rcx, rax
+    mov r8, [r15+G_SLOT_COUNT]
+    add r8, rcx
+    cmp r8, 32
+    jg .too_many
+    mov [r15+G_SLOT_COUNT], r8
+    neg r8
+    shl r8, 3
+    mov rax, r8
+    ret
+.too_many:
+    mov rbx, msg_too_many
+    mov r12, msg_too_many.len
+    call fatal
+
+lookup_entry:                           ; rax=hash -> rax = symbol record pointer or -1
     xor rcx, rcx
 .loop:
     cmp rcx, [r15+G_SYM_COUNT]
@@ -1929,39 +2984,43 @@ lookup:                                 ; rax=hash -> rax=offset or -1
     mov r8, rcx
     shl r8, 5
     add rdx, r8
-    mov rdx, [rdx]
-    cmp rdx, rax
+    cmp [rdx], rax
     je .yes
     inc rcx
     jmp .loop
 .yes:
-    lea rdx, [r15+ARENA_SYMS]
-    mov r8, rcx
-    shl r8, 5
-    add rdx, r8
-    mov rax, [rdx+8]
+    mov rax, rdx
     ret
 .no:
     mov rax, -1
     ret
 
-add_sym:                                ; rax=hash -> rax=stack displacement
-    mov rcx, [r15+G_SYM_COUNT]
-    cmp rcx, 32
-    jl .ok
-    mov rbx, msg_too_many
-    mov r12, msg_too_many.len
-    call fatal
-.ok:
+lookup:                                 ; rax=hash -> rax=offset or -1
+    call lookup_entry
+    cmp rax, -1
+    je .no
+    mov rax, [rax+8]
+    ret
+.no:
+    mov rax, -1
+    ret
+
+add_sym:                                ; rax=hash, rcx=type, rdx=aux -> disp
+    mov [r15+G_EXTRA_C], rax            ; hash
+    mov [r15+G_EXTRA_D], rcx            ; type
+    mov [r15+G_EXTRA_A], rdx            ; aux
     lea rdx, [r15+ARENA_SYMS]
-    mov r8, rcx
+    mov r8, [r15+G_SYM_COUNT]
     shl r8, 5
     add rdx, r8
+    mov rax, [r15+G_EXTRA_C]
     mov [rdx], rax
-    mov r8, rcx
-    inc r8
-    neg r8
-    shl r8, 3
+    mov rax, [r15+G_EXTRA_D]
+    mov [rdx+16], rax
+    mov rax, [r15+G_EXTRA_A]
+    mov [rdx+24], rax
+    call alloc_slot
+    mov r8, rax
     mov [rdx+8], r8
     inc qword [r15+G_SYM_COUNT]
     mov rax, r8
@@ -2099,69 +3158,168 @@ emit_print_routine:
     EB 0xC3                             ; ret
     ret
 
+; ---------------------------------------------------------------------------
+; print(str) routine: rdi=pointer, esi=length, raw write + newline
+; ---------------------------------------------------------------------------
+emit_print_str_routine:
+    EB 0x55                             ; push rbp
+    EB 0x48
+    EB 0x89
+    EB 0xE5                             ; mov rbp,rsp
+    EB 0x48
+    EB 0x83
+    EB 0xEC
+    EB 0x20                             ; sub rsp,32
+    EB 0x48
+    EB 0x89
+    EB 0x7D
+    EB 0xF8                             ; mov [rbp-8],rdi
+    EB 0x48
+    EB 0x89
+    EB 0x75
+    EB 0xF0                             ; mov [rbp-16],rsi
+    EB 0xC6
+    EB 0x45
+    EB 0xE8
+    EB 0x0A                             ; mov byte [rbp-24],10
+    EB 0x48
+    EB 0x8B
+    EB 0x75
+    EB 0xF8                             ; mov rsi,[rbp-8]
+    EB 0x48
+    EB 0x8B
+    EB 0x55
+    EB 0xF0                             ; mov rdx,[rbp-16]
+    EB 0xBF
+    E4 1                                ; mov edi,1
+    EB 0xB8
+    E4 1                                ; mov eax,1 (sys_write)
+    EB 0x0F
+    EB 0x05                             ; syscall
+    EB 0x48
+    EB 0x8D
+    EB 0x75
+    EB 0xE8                             ; lea rsi,[rbp-24]
+    EB 0xBA
+    E4 1                                ; mov edx,1
+    EB 0xBF
+    E4 1                                ; mov edi,1
+    EB 0xB8
+    E4 1                                ; mov eax,1
+    EB 0x0F
+    EB 0x05                             ; syscall
+    EB 0xC9                             ; leave
+    EB 0xC3                             ; ret
+    ret
+
 ; ===========================================================================
 ; ELF WRITER (for the program generated from .zx)
 ; ===========================================================================
 write_output:
+    ; ---- finalise the data image: [0..7] is the bump-heap pointer ----------
+    mov rax, [r15+G_DATA_LEN]
+    add rax, 15
+    and rax, ~15
+    add rax, 0x401000
+    lea rsi, [r15+ARENA_DATA]
+    mov [rsi], rax
+
+    ; ---- ELF header --------------------------------------------------------
     lea rdi, [r15+ARENA_ELF]
-    ; e_ident
     lea rsi, [elf_ident]
     mov rcx, 16
     call memcpy
-    ; e_type / e_machine / e_version
     lea rdi, [r15+ARENA_ELF+16]
     mov word [rdi], 2
     mov word [rdi+2], 0x3E
     mov dword [rdi+4], 1
-    ; e_entry = 0x400078
-    mov qword [rdi+8], 0x400078
-    ; e_phoff = 0x40
-    mov qword [rdi+16], 0x40
-    ; e_shoff = 0
+    mov qword [rdi+8], 0x4000B0         ; e_entry
+    mov qword [rdi+16], 0x40            ; e_phoff
     mov qword [rdi+24], 0
-    ; e_flags
     mov dword [rdi+32], 0
-    ; e_ehsize / e_phentsize / e_phnum / e_shentsize / e_shnum / e_shstrndx
     mov word [rdi+36], 64
     mov word [rdi+38], 56
-    mov word [rdi+40], 1
+    mov word [rdi+40], 2                ; two PT_LOAD segments
     mov word [rdi+42], 64
     mov word [rdi+44], 0
     mov word [rdi+46], 0
-    ; program header at +64
+
+    ; ---- PT_LOAD #1 : RX code ---------------------------------------------
     lea rdi, [r15+ARENA_ELF+64]
-    mov dword [rdi], 1                  ; PT_LOAD
-    mov dword [rdi+4], 5                ; R|X
-    mov qword [rdi+8], 0                ; p_offset
-    mov qword [rdi+16], 0x400000        ; p_vaddr
-    mov qword [rdi+24], 0x400000        ; p_paddr
+    mov dword [rdi], 1
+    mov dword [rdi+4], 5
+    mov qword [rdi+8], 0
+    mov qword [rdi+16], 0x400000
+    mov qword [rdi+24], 0x400000
     mov rax, [r15+G_CODE_LEN]
-    add rax, 120
-    mov [rdi+32], rax                   ; p_filesz
-    mov [rdi+40], rax                   ; p_memsz
-    mov qword [rdi+48], 0x1000          ; p_align
-    ; open output
+    add rax, 0xB0
+    mov [rdi+32], rax
+    mov [rdi+40], rax
+    mov qword [rdi+48], 0x1000
+
+    ; ---- PT_LOAD #2 : RW static data + 64 KiB zero-filled heap -------------
+    lea rdi, [r15+ARENA_ELF+120]
+    mov dword [rdi], 1
+    mov dword [rdi+4], 6
+    mov rax, [r15+G_CODE_LEN]
+    add rax, 0xB0
+    mov rdx, rax
+    and rdx, 0xFFF
+    jz .aligned
+    mov rdx, 0x1000
+    sub rdx, rax
+    and rdx, 0xFFF
+    add rax, rdx                        ; rax = page-aligned data file offset
+.aligned:
+    mov [r15+G_EXTRA_A], rax            ; keep offset for write padding
+    mov [rdi+8], rax
+    mov qword [rdi+16], 0x401000
+    mov qword [rdi+24], 0x401000
+    mov rdx, [r15+G_DATA_LEN]
+    mov [rdi+32], rdx
+    mov qword [rdi+40], 0x10000
+    mov qword [rdi+48], 0x1000
+
+    ; ---- open output file --------------------------------------------------
     mov rdi, [r15+G_OUT]
-    mov esi, 0x241                      ; O_WRONLY|O_CREAT|O_TRUNC
-    mov edx, 0x1ED                      ; 0755
+    mov esi, 0x241
+    mov edx, 0x1ED
     mov eax, 2
     syscall
     cmp rax, -4095
     ja write_open_failed
     mov r14, rax
-    ; write 120-byte header
+
+    ; 176 bytes: ELF header + two program headers
     mov rdi, r14
     lea rsi, [r15+ARENA_ELF]
-    mov rdx, 120
+    mov rdx, 176
     mov eax, 1
     syscall
-    ; write code
+
     mov rdi, r14
     lea rsi, [r15+ARENA_CODE]
     mov rdx, [r15+G_CODE_LEN]
     mov eax, 1
     syscall
-    ; close
+
+    ; zero padding up to the page-aligned data offset
+    mov rdx, [r15+G_EXTRA_A]
+    sub rdx, [r15+G_CODE_LEN]
+    sub rdx, 0xB0
+    test rdx, rdx
+    jz .write_data
+    mov rdi, r14
+    lea rsi, [zero_page]
+    mov eax, 1
+    syscall
+.write_data:
+    mov rdi, r14
+    lea rsi, [r15+ARENA_DATA]
+    mov rdx, [r15+G_DATA_LEN]
+    mov eax, 1
+    syscall
+
     mov rdi, r14
     mov eax, 3
     syscall
@@ -2299,6 +3457,8 @@ hash_if:        dq HASH_IF
 hash_else:      dq HASH_ELSE
 hash_while:     dq HASH_WHILE
 hash_for:       dq HASH_FOR
+hash_struct:    dq HASH_STRUCT
+hash_len:       dq HASH_LEN
 
 default_out:    db "a.out", 0
 dash_o:         db "-o", 0
@@ -2334,6 +3494,8 @@ msg_args:       db "too many arguments (max 6)"
 .len           equ $ - msg_args
 msg_badfn:      db "invalid fn declaration or too many functions"
 .len           equ $ - msg_badfn
+msg_badstruct:  db "invalid struct declaration or too many structs/fields"
+.len           equ $ - msg_badstruct
 msg_ident:      db "expected identifier after let"
 .len           equ $ - msg_ident
 msg_expr:       db "expected expression"
@@ -2346,5 +3508,8 @@ msg_too_many:   db "too many variables (limit: 32)"
 .len           equ $ - msg_too_many
 msg_unknown:    db "unknown token"
 .len           equ $ - msg_unknown
+
+align 4096
+zero_page:      times 4096 db 0
 
 file_end:

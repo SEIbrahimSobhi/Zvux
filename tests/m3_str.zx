@@ -1,0 +1,9 @@
+// Milestone 3: string literals, escapes, length and indexing
+print("hello")
+print("a\nb")
+print(len("abcd"))
+let s = "xyz"
+print(s)
+print(len(s))
+print(s[1])
+exit(0)

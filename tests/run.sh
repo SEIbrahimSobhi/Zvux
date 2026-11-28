@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (Milestone 1 + Milestone 2).
+# ZVUX acceptance tests (Milestone 1 + Milestone 2 + Milestone 3).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -69,6 +69,11 @@ expect_ok m2_if    $'1\n4' 0
 expect_ok m2_loops $'0\n1\n2\n0\n1\n2' 0
 expect_ok m2_fn    $'15\n21' 0
 expect_ok m2_rec   $'120\n48' 0
+
+expect_ok m3_str    $'hello\na\nb\n4\nxyz\n3\n121' 0
+expect_ok m3_array  $'10\n20\n30\n3\n99\n2\n10\n99\n77' 0
+expect_ok m3_ptr    $'41\n7' 0
+expect_ok m3_struct $'10\n20\n33' 0
 
 echo "----"
 echo "passed=$pass failed=$fail"

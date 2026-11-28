@@ -1,0 +1,8 @@
+// Milestone 3: struct declaration, literal, field read and field write
+struct Point { x: i64, y: i64 }
+let p = Point { x: 10, y: 20 }
+print(p.x)
+print(p.y)
+p.x = 33
+print(p.x)
+exit(0)

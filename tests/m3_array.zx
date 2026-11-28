@@ -1,0 +1,15 @@
+// Milestone 3: arrays, indexing, writes, length and slice views
+let a = [10, 20, 30]
+print(a[0])
+print(a[1])
+print(a[2])
+print(len(a))
+a[1] = 99
+print(a[1])
+let s = a[0:2]
+print(len(s))
+print(s[0])
+print(s[1])
+s[0] = 77
+print(a[0])
+exit(0)
