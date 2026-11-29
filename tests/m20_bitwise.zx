@@ -1,0 +1,8 @@
+// M20: bitwise operators and variable 64-bit shifts on ARM/WASM.
+print(12 & 10)
+print(12 | 10)
+print(12 ^ 10)
+print(1 << 5)
+print(256 >> 4)
+print((1 << 3) + 1)
+exit(0)

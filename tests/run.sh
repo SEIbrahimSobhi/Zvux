@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (M1-M19: x86-64, PE, self-host, AArch64, WASM).
+# ZVUX acceptance tests (M1-M20: x86-64, PE, self-host, AArch64, WASM).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -319,6 +319,7 @@ expect_aarch64 m12_arm64_data $'sum=60\nlen=3\n40\nsci: مرحبا'
 expect_aarch64 m16_arm64_fn $'42\n120\n10'
 expect_aarch64 m17_bounds $'20\n99'
 expect_aarch64 m18_for $'10\n60'
+expect_aarch64 m20_bitwise $'8\n14\n6\n32\n16\n9'
 
 expect_wasm() {
     local log="build/m13_wasm.log" bin="build/m13_wasm.wasm"
@@ -403,6 +404,22 @@ expect_wasm() {
         pass=$((pass+1))
     else
         echo "FAIL m18_for: bad module structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
+
+    local bin6="build/m20_bitwise.wasm"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-wasm tests/m20_bitwise.zx -o "$bin6" >>"$log" 2>&1; then
+        echo "FAIL m20_bitwise: cannot compile test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_wasm.sh "$bin6" >>"$log" 2>&1; then
+        echo "PASS m20_bitwise (bitwise + shifts, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m20_bitwise: bad module structure"
         cat "$log"
         fail=$((fail+1))
     fi

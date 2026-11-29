@@ -60,6 +60,10 @@ build/m18_for.a64: build/zvux-arm64 tests/m18_for.zx
 	$(RUN) ./build/zvux-arm64 tests/m18_for.zx -o build/m18_for.a64
 	chmod +x build/m18_for.a64
 
+build/m20_bitwise.a64: build/zvux-arm64 tests/m20_bitwise.zx
+	$(RUN) ./build/zvux-arm64 tests/m20_bitwise.zx -o build/m20_bitwise.a64
+	chmod +x build/m20_bitwise.a64
+
 test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64 build/m16_arm64_fn.a64 build/m17_bounds.a64
 	qemu-aarch64-static build/m11_arm64.a64
 	qemu-aarch64-static build/m12_arm64_data.a64
@@ -85,12 +89,16 @@ build/m17_bounds.wasm: build/zvux-wasm tests/m17_bounds.zx
 build/m18_for.wasm: build/zvux-wasm tests/m18_for.zx
 	$(RUN) ./build/zvux-wasm tests/m18_for.zx -o build/m18_for.wasm
 
-test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm build/m18_for.wasm build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm
+build/m20_bitwise.wasm: build/zvux-wasm tests/m20_bitwise.zx
+	$(RUN) ./build/zvux-wasm tests/m20_bitwise.zx -o build/m20_bitwise.wasm
+
+test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm build/m18_for.wasm build/m20_bitwise.wasm build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm build/m18_for.wasm build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm
 	bash tests/check_wasm.sh build/m13_wasm.wasm
 	bash tests/check_wasm.sh build/m14_wasm_data.wasm
 	bash tests/check_wasm.sh build/m15_wasm_fn.wasm
 	bash tests/check_wasm.sh build/m17_bounds.wasm
 	bash tests/check_wasm.sh build/m18_for.wasm
+	bash tests/check_wasm.sh build/m20_bitwise.wasm
 
 bench: build/zvux0
 	bash tests/bench.sh $(N)
