@@ -11,9 +11,9 @@ endif
 
 N ?= 3
 
-.PHONY: all test test-a64 test-wasm bench bundle inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 inspect-m6 clean
+.PHONY: all test test-a64 test-wasm test-macos bench bundle inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 inspect-m6 clean
 
-all: build/zvux0 build/zvux-arm64 build/zvux-wasm
+all: build/zvux0 build/zvux-arm64 build/zvux-wasm build/zvux-macho
 
 build/zvux0: bootstrap/stage0.asm
 	mkdir -p build
@@ -27,6 +27,18 @@ build/zvux-arm64: bootstrap/arm64.zx build/zvux0
 	mkdir -p build
 	$(RUN) ./build/zvux0 bootstrap/arm64.zx -o build/zvux-arm64
 	chmod +x build/zvux-arm64
+
+build/zvux-macho: bootstrap/macho.zx build/zvux0
+	mkdir -p build
+	$(RUN) ./build/zvux0 bootstrap/macho.zx -o build/zvux-macho
+	chmod +x build/zvux-macho
+
+build/m19_macho.macho: build/zvux-macho tests/m19_macho.zx
+	$(RUN) ./build/zvux-macho tests/m19_macho.zx -o build/m19_macho.macho
+	bash tests/check_macho.sh build/m19_macho.macho
+
+test-macos: build/m19_macho.macho
+	bash tests/check_macho.sh build/m19_macho.macho
 
 build/m11_arm64.a64: build/zvux-arm64 tests/m11_arm64.zx
 	$(RUN) ./build/zvux-arm64 tests/m11_arm64.zx -o build/m11_arm64.a64

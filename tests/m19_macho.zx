@@ -1,0 +1,5 @@
+// M19: Mach-O 64 ARM64 structural target (macOS / Apple Silicon).
+print("mach-o ok\n")
+let a = [10, 20, 30]
+print(a[1])
+exit(0)

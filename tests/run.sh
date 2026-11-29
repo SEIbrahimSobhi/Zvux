@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (M1-M18: x86-64, PE, self-host, AArch64, WASM).
+# ZVUX acceptance tests (M1-M19: x86-64, PE, self-host, AArch64, WASM).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -409,6 +409,32 @@ expect_wasm() {
 }
 
 expect_wasm
+
+check_macho() {
+    local log="build/m19_macho.log" bin="build/m19_macho.macho"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux0 bootstrap/macho.zx -o build/zvux-macho >"$log" 2>&1; then
+        echo "FAIL macho: cannot build zvux-macho"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-macho tests/m19_macho.zx -o "$bin" >>"$log" 2>&1; then
+        echo "FAIL m19_macho: cannot compile test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_macho.sh "$bin" >>"$log" 2>&1; then
+        echo "PASS m19_macho (Mach-O 64 ARM64, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m19_macho: bad Mach-O structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
+}
+
+check_macho
 
 echo "----"
 echo "passed=$pass failed=$fail"
