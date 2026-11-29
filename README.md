@@ -1,4 +1,4 @@
-# Zvux — v1.0 (M1–M6) + M7.1–M7.5 + M8 + M9.1–M9.5: من assembly نقي إلى مترجم يترجم نفسه #
+# Zvux — v1.0 (M1–M6) + M7.1–M7.5 + M8 + M9.1–M9.6: من assembly نقي إلى مترجم يترجم نفسه #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
@@ -23,6 +23,7 @@
 > M9.3: إصلاح طباعة الأعداد السالبة في المترجم الذاتي → `passed=49 failed=0`.
 > M9.4: مكتبتا bits وctype → `passed=50 failed=0`.
 > M9.5: تنسيق الأعداد ومولّد عشوائي → `passed=51 failed=0`.
+> M9.6: بحث في النصوص وترتيب المصفوفات → `passed=52 failed=0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -1130,7 +1131,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=51 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=52 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1172,7 +1173,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=51 failed=0
+make clean && make && make test          # passed=52 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1284,7 +1285,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=51 failed=0  (من ضمنها m7_match و m7_error_match)
+# passed=52 failed=0  (من ضمنها m7_match و m7_error_match)
 make inspect-m6
 # self-host fixed point zvux2 == zvux3 لسه شغال
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1374,7 +1375,7 @@ index out of bounds
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=51 failed=0
+# passed=52 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1441,7 +1442,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=51 failed=0
+# passed=52 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1492,7 +1493,7 @@ bash tests/check_pe.sh build/m5_pe.exe
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=51 failed=0
+# passed=52 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1568,7 +1569,7 @@ ARM)، هيطبع تحذير إن الأرقام داخلها overhead من `qem
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=51 failed=0
+# passed=52 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1580,7 +1581,7 @@ bash tests/check_pe.sh build/m5_pe.exe
 
 ### 22.5 اللي لسه
 
-M9.1 وM9.2 اكتملوا. أهداف معمارية إضافية زي AArch64 وMach-O لسه لم تبدأ. والتشغيل الفعلي
+M9.1 لحد M9.6 اكتملوا: مكتبة كاملة + bitwise + إصلاح السالب + تنسيق + ترتيب. أهداف معمارية إضافية زي AArch64 وMach-O لسه لم تبدأ (اختيارية). والتشغيل الفعلي
 على Windows لسه خطوة بتاعتك على اللابتوب — هيكل PE اتأكد منه `check_pe.sh` بس.
 
 
@@ -1656,7 +1657,7 @@ bash tools/zxbundle.sh demo.zx -o build/demo.bundled.zx
 
 ```bash
 make clean && make && make test
-# passed=51 failed=0
+# passed=52 failed=0
 make bundle
 make inspect-m6
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1725,7 +1726,7 @@ print(~5 & 3)      // خطأ: استخدم قوسين
 
 ```bash
 make clean && make && make test
-# passed=51 failed=0
+# passed=52 failed=0
 ```
 
 ### 25.5 حدود صادقة
@@ -1769,7 +1770,7 @@ make clean && make && make test
 
 ```bash
 make clean && make && make test
-# passed=51 failed=0
+# passed=52 failed=0
 ```
 
 
@@ -1788,5 +1789,16 @@ make clean && make && make test
 
 ```bash
 make clean && make && make test
-# passed=51 failed=0
+# passed=52 failed=0
 ```
+
+
+---
+
+## 29) Milestone 9.6: بحث النصوص وترتيب المصفوفات
+
+- `str_find(hay, needle)` في `stdlib/str.zx` بيرجّع أول موضع أو `-1`.
+- `stdlib/sort.zx`: `arr_sort` (selection sort في المكان) و`arr_binary_search`
+  على مصفوفة مرتّبة، وكلهم شغالين على `&array` + الطول.
+- الاختبار `tests/m9_stdlib_search_sort.zx` بيطلع `6 / -1 / 0 / 4 / 1 / 2 / 5 / 9 / 2 / -1`.
+- `make clean && make && make test` → `passed=52 failed=0`.

@@ -1,0 +1,16 @@
+// M9.6: string search + array sorting helpers from the pure-Zvux stdlib.
+import "../stdlib/str.zx"
+import "../stdlib/sort.zx"
+
+print(str_find("hello world", "world"))
+print(str_find("abc", "z"))
+print(str_find("abc", "abc"))
+let a = [5, 2, 9, 1]
+print(arr_sort(&a, len(a)))
+print(a[0])
+print(a[1])
+print(a[2])
+print(a[3])
+print(arr_binary_search(&a, len(a), 5))
+print(arr_binary_search(&a, len(a), 7))
+exit(0)

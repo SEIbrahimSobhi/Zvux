@@ -53,3 +53,22 @@ fn str_cmp(a: i64, b: i64) -> i64 {
 fn str_at(p: i64, i: i64) -> i64 {
     return get8(p, i)
 }
+
+fn str_find(hay: i64, needle: i64) -> i64 {
+    let hn = cstrlen(hay)
+    let nn = cstrlen(needle)
+    if (nn == 0) { return 0 }
+    if (nn > hn) { return 0 - 1 }
+    let i = 0
+    while (i + nn <= hn) {
+        let j = 0
+        let ok = 1
+        while (j < nn) {
+            if (get8(hay, i + j) != get8(needle, j)) { ok = 0 }
+            j = j + 1
+        }
+        if (ok == 1) { return i }
+        i = i + 1
+    }
+    return 0 - 1
+}

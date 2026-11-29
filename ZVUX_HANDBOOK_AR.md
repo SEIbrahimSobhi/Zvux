@@ -38,8 +38,9 @@
 | M9.3 | إصلاح طباعة السالب في self-host | 49 اختبار |
 | M9.4 | مكتبتا bits وctype | 50 اختبار |
 | M9.5 | تنسيق الأعداد + أرقام عشوائية | 51 اختبار |
+| M9.6 | بحث نصوص + ترتيب مصفوفات | 52 اختبار |
 
-M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. M7.1 وM7.2 وM7.3 وM7.4 وM7.5 اكتملوا كمان: short-circuit و`match` مع deep copy وفحص حدود وقت التشغيل وhex/binary literals وتوسيع سقف المترجم الذاتي. يعني M7 اكتمل، وM8 كمان اتنفّذ (مقاييس أداء)، وM9.1 لحد M9.5 كمان خلصوا.
+M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. M7.1 وM7.2 وM7.3 وM7.4 وM7.5 اكتملوا كمان: short-circuit و`match` مع deep copy وفحص حدود وقت التشغيل وhex/binary literals وتوسيع سقف المترجم الذاتي. يعني M7 اكتمل، وM8 كمان اتنفّذ (مقاييس أداء)، وM9.1 لحد M9.6 كمان خلصوا.
 
 ---
 
@@ -82,10 +83,10 @@ make test
 
 ```
 ----
-passed=51 failed=0
+passed=52 failed=0
 ```
 
-لو شفت `passed=51 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=52 failed=0` يبقى كل حاجة تمام.
 
 ---
 
@@ -487,7 +488,7 @@ bash tests/check_pe.sh build/m5_pe.exe
 
 1. ثبّت `git nasm binutils xxd` (وزود `qemu-user-static` لو ARM).
 2. `git clone https://github.com/SEIbrahimSobhi/Zvux.git && cd Zvux`.
-3. `make clean && make && make test` → لازم `passed=51 failed=0`.
+3. `make clean && make && make test` → لازم `passed=52 failed=0`.
 4. جرّب `./build/zvux0 tests/m1_arith.zx -o m1 && ./m1`.
 5. جرّب `./build/zvux0 tests/m5_fileio.zx -o m5io && ./m5io`.
 6. جرّب الميزات الجديدة:
@@ -558,7 +559,7 @@ Entry stub بيتولّد تلقائياً ويحفظ `argc`/`argv` في الإ�
 
 ```bash
 cd Zvux
-make clean && make && make test        # passed=51 failed=0
+make clean && make && make test        # passed=52 failed=0
 
 # ثلاثة أجيال من المترجم
 make build/zvux1                      # zvux0 يترجم compiler.zx
@@ -599,7 +600,7 @@ make inspect-m6                       # readelf + نفس فحص PE بتاع M5
 ### 13.7 الخلاصة النهائية للتسليم
 
 1. `git clone https://github.com/SEIbrahimSobhi/Zvux.git`
-2. `cd Zvux && make clean && make && make test` → `passed=51 failed=0`
+2. `cd Zvux && make clean && make && make test` → `passed=52 failed=0`
 3. `make build/zvux2` ثم `cmp -s build/zvux2 build/zvux3` بعد توليع zvux3 → fixed point.
 4. `readelf -d build/zvux1` و`readelf -d build/zvux2` → `There is no dynamic section in this file.`
 5. افحص PE بـ `bash tests/check_pe.sh build/m5_pe.exe`.
@@ -634,7 +635,7 @@ make test 2>&1 | tail -12
 
 ```text
 ----
-passed=51 failed=0
+passed=52 failed=0
 ```
 
 ### 14.2 عزل اختبار PE باليد
@@ -794,7 +795,7 @@ rcx = 0x404563  →  قفزة/work queue قيمة الـ syscall رجّعها ف
 ### 16.2 التحقق اللي اتعمل
 
 ```bash
-make clean && make && make test        # passed=51 failed=0
+make clean && make && make test        # passed=52 failed=0
 ```
 
 وعملنا محاكاة لتخريب `rcx` زي اللي بيحصل على CPU حقيقي:
@@ -829,7 +830,7 @@ make clean && make && make test
 ```text
 PASS m5_pe -> PE32+ headers, imports, Win64 calls and -t/-o order verified
 ----
-passed=51 failed=0
+passed=52 failed=0
 ```
 
 ---
@@ -1058,7 +1059,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=51 failed=0
+# passed=52 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1067,7 +1068,7 @@ readelf -d build/zvux2
 # There is no dynamic section in this file.
 ```
 
-لو `make test` طلع `passed=51 failed=0` يبقى M7.1 لحد M7.5 تمام، والـ self-host
+لو `make test` طلع `passed=52 failed=0` يبقى M7.1 لحد M7.5 تمام، والـ self-host
 والـ PE لسه زي ما كانوا.
 
 
@@ -1201,7 +1202,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=51 failed=0
+# passed=52 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1286,7 +1287,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=51 failed=0
+# passed=52 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1361,7 +1362,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=51 failed=0
+# passed=52 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1378,8 +1379,10 @@ readelf -d build/zvux2
 - **M8**: اتنفّذ — عندك `make bench N=5` لقياس الأداء على جهازك.
 - **M9.1/M9.2**: خلصوا (مكتبة + Bitwise).
 - **M9.3**: خلص (إصلاح طباعة السالب).
+- **M9.4**: خلص (bits وctype).
 - **M9.5**: خلص (تنسيق + عشوائي).
-- **M9.6+**: لسه (أهداف معمارية إضافية).
+- **M9.6**: خلص (بحث وترتيب).
+- **M9.7+**: لسه (أهداف معمارية إضافية اختيارية).
 - التشغيل على Windows لسه خطوة بتاعتك؛ الـ PE اتتحقق هيكلياً بـ `check_pe.sh`.
 
 
@@ -1441,14 +1444,14 @@ make bench N=5
 2. `.idx_push` بيقرأ نوع العنصر من `r11` بدل ما يقرأ من `rbx`.
 3. الاختبار `tests/m7_bounds_assign.zx` اتضاف وبيتأكد إن النتيجة `3`.
 
-الاختبار الكامل بقى `passed=51 failed=0` والـ self-host لسه fixed point.
+الاختبار الكامل بقى `passed=52 failed=0` والـ self-host لسه fixed point.
 
 ### 22.5 التحقق
 
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=51 failed=0
+# passed=52 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1526,6 +1529,7 @@ import "stdlib/std.zx"
 | `stdlib/ctype.zx` | `is_digit`, `is_alpha`, `is_upper`, `is_lower`, `is_space`, `to_upper`, `to_lower` | حروف ASCII |
 | `stdlib/format.zx` | `int_to_str`, `int_to_hex`, `str_to_int`, `hex_nibble` | عدد ↔ نص |
 | `stdlib/rand.zx` | `rand_next`, `rand_range` | أرقام عشوائية |
+| `stdlib/sort.zx` | `arr_swap`, `arr_sort`, `arr_binary_search` | ترتيب وبحث |
 | `stdlib/std.zx` | مستورد جامع | كل اللي فوق في سطر واحد |
 
 الملفات كلها مكتوبة بـ Zvux فقط — تقدر تفتحها وتعدّلها وتضيف دوالك.
@@ -1557,7 +1561,7 @@ done
 
 `tests/m9_stdlib.zx` بيمتحن كل الدوال دي، واتضاف `expect_ok_bundled` في
 `tests/run.sh` عشان يجمّع الملف أولاً وبعدين يترجمه ويشغّله.
-النتيجة الكاملة بقت `passed=51 failed=0`.
+النتيجة الكاملة بقت `passed=52 failed=0`.
 
 ### 24.6 حدود صادقة (مهم)
 
@@ -1623,7 +1627,7 @@ print(~5 & 3);      // خطأ "unexpected token"
 ```
 
 وضيفنا اختبار تالت في `run.sh` بيترجم نفس الملف بـ `zvux2` ويقارن النتيجة.
-الإجمالي بقى `passed=51 failed=0`.
+الإجمالي بقى `passed=52 failed=0`.
 
 ### 25.5 حدود صادقة
 
@@ -1703,7 +1707,7 @@ print(to_lower(65))
 ### 27.3 الاختبار
 
 `tests/m9_stdlib_bits.zx` اتضاف للمشغّل، والإجمالي بقى
-`passed=51 failed=0`. كل الدوال Zvux نقي وبدون أي تبعية.
+`passed=52 failed=0`. كل الدوال Zvux نقي وبدون أي تبعية.
 
 
 ---
@@ -1744,5 +1748,43 @@ print(rand_range(&seed, 1, 6))
 ### 28.3 الاختبار
 
 `tests/m9_stdlib_format_rand.zx` اتضاف، والإجمالي بقى
-`passed=51 failed=0`. كل hydrochlor
+`passed=52 failed=0`. كل hydrochlor
 dاخل المكتبة Zvux نقي.
+
+
+---
+
+## 29) M9.6: البحث والترتيب ✅
+
+### 29.1 str_find
+
+```zvux
+import "stdlib/str.zx"
+print(str_find("hello world", "world"))
+print(str_find("abc", "z"))
+```
+
+النتيجة `6` ثم `-1`. لو النص المطلوب فاضي بيرجّع `0`.
+
+### 29.2 sort.zx
+
+```zvux
+import "stdlib/sort.zx"
+let a = [5, 2, 9, 1]
+print(arr_sort(&a, len(a)))
+print(arr_binary_search(&a, len(a), 5))
+```
+
+النتيجة `4` ثم `2`. الترتيب selection sort في المكان، والبحث ثنائي
+ومشروط إن المصفوفة تكون مرتّبة.
+
+### 29.3 الاختبار
+
+`tests/m9_stdlib_search_sort.zx` اتضاف، والإجمالي `passed=52 failed=0`.
+
+### 29.4 الحالة النهائية لمرحلة الإنشاء
+
+المكتبة دلوقتي غطّت: حسابات، نصوص، إدخال/إخراج، مصفوفات، بتّات،
+حروف، تنسيق، عشوائي، بحث وترتيب. كلها `.zx` نقي. المترجم التمهيدي
+Assembly نقي، والمترجم الذاتي Zvux نقي، والاختبارات `.zx`، والأدوات
+Bash/Make بس ورا الكواليس.

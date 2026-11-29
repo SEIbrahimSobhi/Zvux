@@ -1,0 +1,37 @@
+// Zvux stdlib: in-place array sorting and binary search over raw pointers.
+// Pass &array plus its length. Values are i64 cells (8 bytes each).
+
+fn arr_swap(p: i64, i: i64, j: i64) -> i64 {
+    let a = get64(p, i * 8)
+    let b = get64(p, j * 8)
+    put64(p, i * 8, b)
+    put64(p, j * 8, a)
+    return 0
+}
+
+fn arr_sort(p: i64, n: i64) -> i64 {
+    let i = 0
+    while (i < n - 1) {
+        let best = i
+        let j = i + 1
+        while (j < n) {
+            if (get64(p, j * 8) < get64(p, best * 8)) { best = j }
+            j = j + 1
+        }
+        if (best != i) { arr_swap(p, i, best) }
+        i = i + 1
+    }
+    return n
+}
+
+fn arr_binary_search(p: i64, n: i64, x: i64) -> i64 {
+    let lo = 0
+    let hi = n - 1
+    while (lo <= hi) {
+        let mid = (lo + hi) / 2
+        let v = get64(p, mid * 8)
+        if (v == x) { return mid }
+        if (v < x) { lo = mid + 1 } else { hi = mid - 1 }
+    }
+    return 0 - 1
+}
