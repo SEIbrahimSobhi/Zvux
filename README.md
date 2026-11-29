@@ -1576,3 +1576,18 @@ python3 tests/check_pe.py build/m5_pe.exe
 
 M9 (أهداف معمارية إضافية زي AArch64 وMach-O) لسه لم يبدأ. والتشغيل الفعلي
 على Windows لسه خطوة بتاعتك على اللابتوب — هيكل PE اتأكد منه `check_pe.py` بس.
+
+
+---
+
+## 23) Zvux file logo
+
+`assets/zvux-file.svg` هو لوجو ملفات المصدر `.zx`: صفحة كود بزاوية مطوية،
+برق للسرعة، وشارة `.zx`. وصف كامل في `assets/README.md`.
+
+```bash
+xdg-open assets/zvux-file.svg
+# اختياري لتحويله لـ PNG:
+sudo apt install -y librsvg2-bin
+rsvg-convert -w 256 -h 256 assets/zvux-file.svg -o zvux-file.png
+```
