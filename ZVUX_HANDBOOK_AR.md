@@ -733,3 +733,85 @@ df -h ~/Zvux
 ls -lh /tmp/x.exe 2>/dev/null
 ```
 
+
+---
+
+## 16) سبب التجميد اللي حصل على كالي (اتصلّح ✅)
+
+اللي ظهر في `gdb` كان واضح جداً:
+
+```text
+rip = 0x404563  →  offset 0x4563  →  write_zeros.loop
+rax = -28       →  ENOSPC (القرص/الـ tmpfs اتقل)
+rcx = 0x404563  →  قفزة/work queue قيمة الـ syscall رجّعها في rcx
+/tmp/x.exe = 1.9G
+```
+
+**السبب الجذري:** تعليمة `syscall` على x86-64 الحقيقي **بتخرب `rcx` و`r11`**
+(بتبعت فيهم عنوان الرجوع والـ flags). الكود القديم في `write_zeros` كان بيستخدم
+`rcx` كعداد للـ padding، فبعد أول `write` اتكتب فوق العداد بـ `0x404563` (4.2 مليون)،
+ودار 4 مليون مرة يكتب 4096 بايت لكل مرة → ملف ضخم لحد ما الـ tmpfs امتلأ.
+
+> ليه ما ظهرش في بيئة التطوير؟ لأن `qemu-x86_64-static` بيحافظ على `rcx` بعد الـ syscall،
+> فالاختبار كان بيفوت من غير ما يكشف العيب. على CPU حقيقي (زي جهازك) العيب بيظهر فوراً.
+
+### 16.1 الإصلاح
+
+في `bootstrap/stage0.asm`:
+
+1. العداد بقى في `r8` (الـ syscall بيحافظ عليه)، مع `push r8 / pop r8` عشان الـ caller ما يتأثرش.
+2. اتضف فحص لنتيجة الـ write:
+   ```asm
+   syscall
+   cmp rax, -4095
+   ja .write_failed
+   sub r8, r14
+   ```
+3. لو الـ write فشل، المترجم بيفحص ويقول:
+   ```text
+   write failed while padding output
+   ```
+   بدل ما يلف إلى الأبد.
+4. `tests/run.sh` بقى كل أمر Compile/RUN محاط بـ `timeout 60` / `timeout 10`،
+   فأي regression في المستقبل هيطلع `FAIL` في ثانية مش 52 دقيقة.
+
+### 16.2 التحقق اللي اتعمل
+
+```bash
+make clean && make && make test        # passed=29 failed=0
+```
+
+وعملنا محاكاة لتخريب `rcx` زي اللي بيحصل على CPU حقيقي:
+
+```text
+simulated rcx clobber → PE compile OK → 2560 bytes → check_pe.py OK
+simulated ENOSPC (-28) → diagnostic: write failed while padding output
+```
+
+يعني الإصلاح اتختبر في الحالتين: الحالة العادية، وحالة الـ CPU الحقيقي، وحالة فشل الكتابة.
+
+### 16.3 نظّف جهازك قبل إعادة الاختبار
+
+الملف اللي اتكون قبل الإصلاح كبير جداً وواخد مساحة من الـ RAM (لأن `/tmp` غالباً tmpfs):
+
+```bash
+rm -f /tmp/x.exe /tmp/z.strace /tmp/pe_fail.exe
+df -h /tmp
+free -h
+```
+
+بعدين:
+
+```bash
+cd ~/Zvux
+git pull
+make clean && make && make test
+```
+
+المتوقع بقى بسرعة:
+
+```text
+PASS m5_pe -> PE32+ headers, imports, Win64 calls and -t/-o order verified
+----
+passed=29 failed=0
+```

@@ -4382,22 +4382,34 @@ emit_alloc_zero_routine:
 ; ELF WRITER (for the program generated from .zx)
 ; ===========================================================================
 write_zeros:                            ; edi=fd, rcx=byte count -- write zeros from zero_page
+    ; IMPORTANT: the syscall instruction destroys rcx (and r11) on real
+    ; x86-64 hardware. Keep the remaining count in r8, which syscall preserves.
+    push r8
+    mov r8, rcx
 .loop:
-    test rcx, rcx
+    test r8, r8
     jz .done
     mov r14, 4096
-    cmp rcx, r14
+    cmp r8, r14
     jae .go
-    mov r14, rcx
+    mov r14, r8
 .go:
     mov edx, r14d
     lea rsi, [zero_page]
     mov eax, 1
     syscall
-    sub rcx, r14
+    cmp rax, -4095
+    ja .write_failed
+    sub r8, r14
     jmp .loop
 .done:
+    pop r8
     ret
+.write_failed:
+    pop r8
+    lea rbx, [msg_write_zero]
+    mov r12, msg_write_zero.len
+    jmp fatal
 
 write_pe_output:
     ; finalise the bump-pointer stored at the start of the PE data section
@@ -5007,6 +5019,8 @@ msg_read:       db "cannot read input file"
 .len           equ $ - msg_read
 msg_write:      db "cannot create output file"
 .len           equ $ - msg_write
+msg_write_zero: db "write failed while padding output"
+.len           equ $ - msg_write_zero
 msg_badchar:    db "unknown character"
 .len           equ $ - msg_badchar
 msg_statement:  db "expected: let | print | exit | return | if | while | for | fn"

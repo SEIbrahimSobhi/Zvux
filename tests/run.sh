@@ -21,13 +21,13 @@ expect_ok() {
     local name="$1" expected_out="$2" expected_code="$3"
     local out_file="build/${name}.out" bin="build/${name}.bin"
 
-    if ! "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "$bin" >/dev/null 2>&1; then
+    if ! timeout 60 "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "$bin" >/dev/null 2>&1; then
         echo "FAIL compile: $name"
         fail=$((fail+1))
         return
     fi
 
-    "${RUN[@]}" "./$bin" >"$out_file" 2>&1
+    timeout 10 "${RUN[@]}" "./$bin" >"$out_file" 2>&1
     local code=$?
     local actual
     actual="$(printf '%s' "$(cat "$out_file")")"
@@ -46,9 +46,9 @@ expect_error() {
     local err_file="build/${name}.err"
 
     if [ "$target" = "pe" ]; then
-        "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "build/${name}.exe" -t pe >"$err_file" 2>&1
+        timeout 60 "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "build/${name}.exe" -t pe >"$err_file" 2>&1
     else
-        "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "build/${name}.bin" >"$err_file" 2>&1
+        timeout 60 "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "build/${name}.bin" >"$err_file" 2>&1
     fi
     local code=$?
     if [ "$code" -ne 0 ] && grep -Fq "$needle" "$err_file"; then
@@ -94,13 +94,13 @@ expect_pe() {
     local name="$1"
     local exe="build/${name}.exe"
     local rev="build/${name}_rev.exe"
-    if ! "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "$exe" -t pe >"build/${name}.pe.compile" 2>&1; then
+    if ! timeout 60 "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -o "$exe" -t pe >"build/${name}.pe.compile" 2>&1; then
         echo "FAIL PE compile: $name"
         cat "build/${name}.pe.compile"
         fail=$((fail+1))
         return
     fi
-    if ! "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -t pe -o "$rev" >"build/${name}.pe.compile.rev" 2>&1; then
+    if ! timeout 60 "${RUN[@]}" ./build/zvux0 "tests/${name}.zx" -t pe -o "$rev" >"build/${name}.pe.compile.rev" 2>&1; then
         echo "FAIL PE compile (reversed flags): $name"
         cat "build/${name}.pe.compile.rev"
         fail=$((fail+1))
@@ -127,19 +127,19 @@ expect_selfhost() {
     local log="build/m6_selfhost.log"
     local out="build/m6_smoke.out"
     : >"$log"
-    if ! "${RUN[@]}" ./build/zvux0 bootstrap/compiler.zx -o build/zvux1 >>"$log" 2>&1; then
+    if ! timeout 60 "${RUN[@]}" ./build/zvux0 bootstrap/compiler.zx -o build/zvux1 >>"$log" 2>&1; then
         echo "FAIL self-host: stage0 -> zvux1"
         cat "$log"
         fail=$((fail+1))
         return
     fi
-    if ! "${RUN[@]}" ./build/zvux1 bootstrap/compiler.zx -o build/zvux2 >>"$log" 2>&1; then
+    if ! timeout 60 "${RUN[@]}" ./build/zvux1 bootstrap/compiler.zx -o build/zvux2 >>"$log" 2>&1; then
         echo "FAIL self-host: zvux1 -> zvux2"
         cat "$log"
         fail=$((fail+1))
         return
     fi
-    if ! "${RUN[@]}" ./build/zvux2 bootstrap/compiler.zx -o build/zvux3 >>"$log" 2>&1; then
+    if ! timeout 60 "${RUN[@]}" ./build/zvux2 bootstrap/compiler.zx -o build/zvux3 >>"$log" 2>&1; then
         echo "FAIL self-host: zvux2 -> zvux3"
         cat "$log"
         fail=$((fail+1))
@@ -150,13 +150,13 @@ expect_selfhost() {
         fail=$((fail+1))
         return
     fi
-    if ! "${RUN[@]}" ./build/zvux2 tests/m6_smoke.zx -o build/m6_smoke.bin >>"$log" 2>&1; then
+    if ! timeout 60 "${RUN[@]}" ./build/zvux2 tests/m6_smoke.zx -o build/m6_smoke.bin >>"$log" 2>&1; then
         echo "FAIL self-host: zvux2 cannot compile smoke test"
         cat "$log"
         fail=$((fail+1))
         return
     fi
-    "${RUN[@]}" ./build/m6_smoke.bin >"$out" 2>&1
+    timeout 10 "${RUN[@]}" ./build/m6_smoke.bin >"$out" 2>&1
     local code=$?
     local actual
     actual="$(printf '%s' "$(cat "$out")")"
