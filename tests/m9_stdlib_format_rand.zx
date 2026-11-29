@@ -1,0 +1,23 @@
+// M9.5: formatting and PRNG helpers from the pure-Zvux stdlib.
+import "../stdlib/format.zx"
+import "../stdlib/rand.zx"
+import "../stdlib/str.zx"
+
+let b = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+print(int_to_str(&b, 0))
+print(str_eq(&b, "0"))
+print(int_to_str(&b, 0 - 123))
+print(str_eq(&b, "-123"))
+print(int_to_str(&b, 4567))
+print(str_eq(&b, "4567"))
+print(str_to_int("12345"))
+print(str_to_int("-42"))
+print(str_to_int("12x"))
+print(int_to_hex(&b, 255))
+print(str_eq(&b, "ff"))
+let seed = [12345]
+print(rand_next(&seed))
+print(rand_next(&seed))
+print(rand_range(&seed, 1, 6) > 0)
+print(rand_range(&seed, 1, 6) < 7)
+exit(0)

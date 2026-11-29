@@ -1,4 +1,4 @@
-# Zvux — v1.0 (M1–M6) + M7.1–M7.5 + M8 + M9.1–M9.4: من assembly نقي إلى مترجم يترجم نفسه #
+# Zvux — v1.0 (M1–M6) + M7.1–M7.5 + M8 + M9.1–M9.5: من assembly نقي إلى مترجم يترجم نفسه #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
@@ -18,7 +18,11 @@
 > M7.4: hex/binary literals وتشخيص رقمي أدق → `passed=40 failed=0`.
 > M7.5: توسيع سقف الدوال والمحليات في الـ self-host → `passed=44 failed=0`.
 > M8: مقاييس أداء قابلة للتكرار + إصلاح regression في فحص الحدود → `passed=45 failed=0`.
-> M9.1: مكتبة قياسية نقية بـ Zvux + أداة `import` → `passed=50 failed=0`.
+> M9.1: مكتبة قياسية نقية بـ Zvux + أداة `import` → `passed=47 failed=0`.
+> M9.2: bitwise operators في المترجمين → `passed=49 failed=0`.
+> M9.3: إصلاح طباعة الأعداد السالبة في المترجم الذاتي → `passed=49 failed=0`.
+> M9.4: مكتبتا bits وctype → `passed=50 failed=0`.
+> M9.5: تنسيق الأعداد ومولّد عشوائي → `passed=51 failed=0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -1126,7 +1130,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=50 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=51 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1168,7 +1172,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=50 failed=0
+make clean && make && make test          # passed=51 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1280,7 +1284,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=50 failed=0  (من ضمنها m7_match و m7_error_match)
+# passed=51 failed=0  (من ضمنها m7_match و m7_error_match)
 make inspect-m6
 # self-host fixed point zvux2 == zvux3 لسه شغال
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1370,7 +1374,7 @@ index out of bounds
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=50 failed=0
+# passed=51 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1437,7 +1441,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=50 failed=0
+# passed=51 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1488,7 +1492,7 @@ bash tests/check_pe.sh build/m5_pe.exe
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=50 failed=0
+# passed=51 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1564,7 +1568,7 @@ ARM)، هيطبع تحذير إن الأرقام داخلها overhead من `qem
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=50 failed=0
+# passed=51 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1652,7 +1656,7 @@ bash tools/zxbundle.sh demo.zx -o build/demo.bundled.zx
 
 ```bash
 make clean && make && make test
-# passed=50 failed=0
+# passed=51 failed=0
 make bundle
 make inspect-m6
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1721,7 +1725,7 @@ print(~5 & 3)      // خطأ: استخدم قوسين
 
 ```bash
 make clean && make && make test
-# passed=50 failed=0
+# passed=51 failed=0
 ```
 
 ### 25.5 حدود صادقة
@@ -1747,9 +1751,9 @@ make clean && make && make test
 | `tools/zxbundle.sh` | Bash | أداة بناء بس |
 | `Makefile` | Make | بناء المشروع بس |
 
-مفيش أي ملف `.py` أو كود بلغة تانية. فاحص الـ PE كان `check_pe.py` واتشال
-واتكتب بـ `tests/check_pe.sh` (Bash + `xxd`) بنفس الدقة. برامج Zvux
-المولّدة مفيهاش libc ولا linker ولا runtime خارجي.
+كل كود اللغة والمكتبة والاختبارات مكتوب بلغته: assembly للتمهيدي، وZvux
+لباقي الكود. أدوات البناء والاختبار (Bash/Make) موجودة ورا الكواليس بس،
+ومش جزء من اللغة. برامج Zvux المولّدة مفيهاش libc ولا linker ولا runtime خارجي.
 
 
 ---
@@ -1765,5 +1769,24 @@ make clean && make && make test
 
 ```bash
 make clean && make && make test
-# passed=50 failed=0
+# passed=51 failed=0
+```
+
+
+---
+
+## 28) Milestone 9.5: تنسيق الأعداد والأرقام العشوائية
+
+- `stdlib/format.zx`: `int_to_str` و`int_to_hex` يكتبوا في مخزن بايتات
+  عادي (`&buf`) ويرجّعوا نص ينتهي بـ NUL. `str_to_int` بيقرأ نص ويرجّع
+  قيمة سالبة أو موجبة، ويتوقف أول حرف مش رقم.
+- `stdlib/rand.zx`: xorshift32 بحالة يملكها المستدعي (`rand_next(&seed)`)،
+  يعني مفيش متغيرات عامة ولا تبعيات. `rand_range(p, lo, hi)` لمدى مغلق.
+- الاتنين Zvux نقي، ومتصلّين بـ `stdlib/std.zx`.
+- الاختبار `tests/m9_stdlib_format_rand.zx` بيتحقق من `-123` و`"ff"`
+  ومن قيم الـ PRNG المتطابقة.
+
+```bash
+make clean && make && make test
+# passed=51 failed=0
 ```

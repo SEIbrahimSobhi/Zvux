@@ -151,6 +151,7 @@ expect_pe m5_pe
 expect_ok_bundled m9_stdlib $'9\n3\n7\n10\n6\n1024\n1\n0\n5\n1\n0\n-1\n1\n121\nfrom stdlib' 0
 expect_ok_bundled m9_stdlib_array $'22\n9\n2\n1\n0\n4\n7\n4\n4\n5\n5' 0
 expect_ok_bundled m9_stdlib_bits $'1\n9\n11\n11\n1\n0\n5\n1\n1\n1\n65\n97' 0
+expect_ok_bundled m9_stdlib_format_rand $'1\n1\n4\n1\n4\n1\n12345\n-42\n12\n2\n1\n1189442682\n1697253807\n1\n1' 0
 expect_ok m9_bitwise $'8\n14\n6\n-1\n16\n15\n-4\n1\n2' 0
 expect_pe m7_bounds_array
 expect_error m5_error_pe_syscall 'syscall stdlib is Linux-only' pe

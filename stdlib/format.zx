@@ -1,0 +1,82 @@
+// Zvux stdlib: number <-> text formatting.
+// `p` is a raw byte buffer (e.g. &buf from an array); the result is NUL-terminated.
+// Pure Zvux: no sprintf, no libc, no allocation.
+
+fn hex_nibble(v: i64) -> i64 {
+    if (v < 10) { return v + 48 }
+    return v + 87
+}
+
+fn int_to_str(p: i64, v: i64) -> i64 {
+    let start = 0
+    let x = v
+    if (x < 0) {
+        put8(p, 0, 45)
+        start = 1
+        x = 0 - x
+    }
+    if (x == 0) {
+        put8(p, start, 48)
+        put8(p, start + 1, 0)
+        return 1
+    }
+    let t = x
+    let n = 0
+    while (t > 0) {
+        t = t / 10
+        n = n + 1
+    }
+    let pos = start + n - 1
+    t = x
+    while (t > 0) {
+        put8(p, pos, (t % 10) + 48)
+        t = t / 10
+        pos = pos - 1
+    }
+    put8(p, start + n, 0)
+    return start + n
+}
+
+fn int_to_hex(p: i64, v: i64) -> i64 {
+    let x = v
+    if (x < 0) { x = 0 - x }
+    if (x == 0) {
+        put8(p, 0, 48)
+        put8(p, 1, 0)
+        return 1
+    }
+    let t = x
+    let n = 0
+    while (t > 0) {
+        t = t / 16
+        n = n + 1
+    }
+    let pos = n - 1
+    t = x
+    while (t > 0) {
+        put8(p, pos, hex_nibble(t % 16))
+        t = t / 16
+        pos = pos - 1
+    }
+    put8(p, n, 0)
+    return n
+}
+
+fn str_to_int(p: i64) -> i64 {
+    let i = 0
+    let sign = 1
+    let c = get8(p, 0)
+    if (c == 45) {
+        sign = 0 - 1
+        i = 1
+    }
+    let r = 0
+    while (1) {
+        c = get8(p, i)
+        if (c < 48) { return r * sign }
+        if (c > 57) { return r * sign }
+        r = r * 10 + (c - 48)
+        i = i + 1
+    }
+    return r * sign
+}
