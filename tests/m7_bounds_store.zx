@@ -1,0 +1,5 @@
+// M7.3: writes are checked as well as reads.
+let a = [1, 2, 3]
+a[3] = 9
+print(a[0])
+exit(0)

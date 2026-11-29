@@ -139,6 +139,7 @@ phdr2:
 %define G_TARGET       G_BASE+880
 %define G_DATA_VADDR   G_BASE+888
 %define G_HEAP_OFFSET  G_BASE+896
+%define G_BOUNDS_MSG   G_BASE+904
 
 ; Token layout: 32 bytes
 %define TK_KIND        0               ; u64
@@ -254,6 +255,7 @@ phdr2:
 %define LBL_PRINT_STR  8               ; 8..15 reserved for builtins
 %define LBL_ALLOC      9
 %define LBL_ALLOC_ZERO 10
+%define LBL_BOUNDS    11               ; runtime index-out-of-bounds trap (builtin slot)
 
 %define DATA_VADDR     0x800000
 %define TARGET_ELF     0
@@ -439,6 +441,7 @@ stage0_main:
     jne .no_pe_data
     call init_pe_data
 .no_pe_data:
+    mov qword [r15+G_BOUNDS_MSG], -1 ; lazy runtime bounds message
 
     ; --- read source file ---------------------------------------------------
     mov rdi, [r15+G_IN]
@@ -572,6 +575,11 @@ stage0_main:
     mov rax, LBL_ALLOC_ZERO
     call set_label
     call emit_alloc_zero_routine
+
+    ; --- runtime bounds trap ----------------------------------------------
+    mov rax, LBL_BOUNDS
+    call set_label
+    call emit_bounds_routine
 
     ; --- resolve every rel32 patch ------------------------------------------
     call resolve_patches
@@ -2070,13 +2078,34 @@ parse_assign:
     mov r8, rax
     mov rax, [r8+8]
     mov [r15+G_EXTRA_A], rax
+    push rax                            ; displacement
     mov rax, [r8+16]
     mov [r15+G_EXTRA_B], rax
+    push rax                            ; type
+    mov rax, [r8+24]
+    push rax                            ; aux (array length)
     call next_tok
     mov rax, TK_LBRACKET
     call expect
     mov r12d, 1
     call parse_expr                     ; eax = index
+    pop r10                             ; aux
+    pop r11                             ; type
+    pop r9                              ; displacement
+    cmp r11, TY_ARRAY
+    je .istore_guard_array
+    cmp r11, TY_SLICE
+    je .istore_guard_slice
+    jmp .unknown
+.istore_guard_array:
+    call emit_bounds_guard_imm          ; r10 already holds the array length
+    jmp .istore_push
+.istore_guard_slice:
+    mov rax, r9
+    add rax, 8
+    mov r10, rax
+    call emit_bounds_guard_mem
+.istore_push:
     EB 0x50                             ; push rax (index)
     mov rax, TK_RBRACKET
     call expect
@@ -3284,17 +3313,39 @@ parse_primary:
     mov r8, rax
     mov rax, [r8+8]
     mov [r15+G_EXTRA_A], rax            ; symbol displacement
+    push rax                            ; keep metadata across parse_expr
     mov rax, [r8+16]
     mov [r15+G_EXTRA_B], rax            ; symbol type
+    push rax
     mov rax, [r8+24]
-    mov [r15+G_EXTRA_C], rax            ; symbol aux
+    mov [r15+G_EXTRA_C], rax            ; symbol aux (array length)
+    push rax
     call next_tok
     mov rax, TK_LBRACKET
     call expect
     mov r12d, 1
     call parse_expr                     ; low bound / index
+    pop r10                             ; aux
+    pop r11                             ; type
+    pop r9                              ; displacement
     cmp qword [r13+TK_KIND], TK_COLON
     je .slice_hi
+    cmp r11, TY_ARRAY
+    je .idx_guard_array
+    cmp r11, TY_SLICE
+    je .idx_guard_slice
+    cmp r11, TY_STR
+    je .idx_push
+    jmp .bad_ident
+.idx_guard_array:
+    call emit_bounds_guard_imm          ; r10 already holds the array length
+    jmp .idx_push
+.idx_guard_slice:
+    mov rax, r9
+    add rax, 8
+    mov r10, rax
+    call emit_bounds_guard_mem
+.idx_push:
     EB 0x50                             ; push rax (index)
     mov rbx, [r15+G_EXTRA_B]
     cmp rbx, TY_ARRAY
@@ -4161,6 +4212,96 @@ add_sym:                                ; rax=hash, rcx=type, rdx=aux -> disp
     mov [rdx+8], r8
     inc qword [r15+G_SYM_COUNT]
     mov rax, r8
+    ret
+
+; ---- M7.3: runtime bounds checks --------------------------------------------
+ensure_bounds_msg:                      ; append the trap message once, return its data offset in rax
+    cmp qword [r15+G_BOUNDS_MSG], -1
+    jne .done
+    mov rax, [r15+G_DATA_LEN]
+    mov [r15+G_BOUNDS_MSG], rax
+    lea rbx, [bounds_msg]
+    mov rcx, bounds_msg.len
+.copy:
+    test rcx, rcx
+    jz .term
+    mov al, [rbx]
+    call emit_data_byte
+    inc rbx
+    dec rcx
+    jmp .copy
+.term:
+    xor al, al
+    call emit_data_byte
+.done:
+    mov rax, [r15+G_BOUNDS_MSG]
+    ret
+
+trap_to_bounds:                         ; finish a near conditional jump (0F xx already emitted)
+    E4 0
+    mov rax, LBL_BOUNDS
+    xor ecx, ecx
+    call add_patch
+    ret
+
+emit_bounds_guard_imm:                  ; r10 = array length; generated eax = index
+    call ensure_bounds_msg              ; clobbers rbx, so reload length afterwards
+    mov rbx, r10
+    EB 0x85                             ; test eax,eax
+    EB 0xC0
+    EB 0x0F                             ; js trap
+    EB 0x88
+    call trap_to_bounds
+    EB 0x3D                             ; cmp eax, imm32 (length)
+    mov eax, ebx
+    call emit_dword
+    EB 0x0F                             ; jae trap
+    EB 0x83
+    call trap_to_bounds
+    ret
+
+emit_bounds_guard_mem:                  ; r10 = disp32 of slice length slot
+    call ensure_bounds_msg              ; clobbers rbx, so reload displacement afterwards
+    mov rbx, r10
+    EB 0x85                             ; test eax,eax
+    EB 0xC0
+    EB 0x0F                             ; js trap
+    EB 0x88
+    call trap_to_bounds
+    EB 0x3B                             ; cmp eax, [rbp+disp32]
+    EB 0x85
+    mov eax, ebx
+    call emit_dword
+    EB 0x0F                             ; jae trap
+    EB 0x83
+    call trap_to_bounds
+    ret
+
+emit_bounds_routine:                    ; LBL_BOUNDS: print message, exit(3)
+    call ensure_bounds_msg
+    EB 0x55                             ; push rbp
+    EB 0x48
+    EB 0x89
+    EB 0xE5                             ; mov rbp,rsp
+    EB 0x48
+    EB 0x83
+    EB 0xEC
+    EB 0x20                             ; sub rsp,32
+    EB 0xBF                             ; mov edi,addr32
+    mov rax, [r15+G_BOUNDS_MSG]
+    add rax, [r15+G_DATA_VADDR]
+    mov rcx, rax
+    mov eax, ecx
+    call emit_dword
+    EB 0xBE                             ; mov esi,len32
+    mov eax, bounds_msg.len
+    call emit_dword
+    CALL_LABEL LBL_PRINT_STR
+    EB 0xB8                             ; mov eax,3
+    E4 3
+    call emit_process_exit
+    EB 0xC9                             ; leave
+    EB 0xC3                             ; ret
     ret
 
 ; ---------------------------------------------------------------------------
@@ -5262,6 +5403,8 @@ msg_match_result: db "match requires a Result value"
 .len           equ $ - msg_match_result
 msg_match_arm: db "expected Ok(name) or Err(name) arm"
 .len           equ $ - msg_match_arm
+bounds_msg:    db "index out of bounds"
+.len           equ $ - bounds_msg
 
 align 4096
 zero_page:      times 4096 db 0

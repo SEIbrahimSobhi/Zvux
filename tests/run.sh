@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (Milestones 1-6 + M7 short-circuit and match).
+# ZVUX acceptance tests (Milestones 1-6 + M7 short-circuit, match and bounds).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -118,6 +118,7 @@ expect_pe() {
 }
 
 expect_pe m5_pe
+expect_pe m7_bounds_array
 expect_error m5_error_pe_syscall 'syscall stdlib is Linux-only' pe
 
 expect_ok m6_nested   $'40' 0
@@ -126,6 +127,10 @@ expect_ok m6_builtins $'65\n123456\n987654321\n1\n1' 0
 expect_ok m7_shortcircuit $'0\n1\n99\n1\n99\n1\n0\n1' 0
 expect_ok m7_match $'9\n5\n11\n7' 0
 expect_error m7_error_match 'match requires a Result value'
+expect_ok m7_bounds_array    $'10\n30\nindex out of bounds' 3
+expect_ok m7_bounds_negative 'index out of bounds' 3
+expect_ok m7_bounds_slice    $'2\n20\nindex out of bounds' 3
+expect_ok m7_bounds_store    'index out of bounds' 3
 
 expect_selfhost() {
     local log="build/m6_selfhost.log"

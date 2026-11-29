@@ -1,6 +1,6 @@
-# دليل Zvux العربي — النسخة التعليمية الموحّدة (M1–M6 + M7.1/M7.2)
+# دليل Zvux العربي — النسخة التعليمية الموحّدة (M1–M6 + M7.1/M7.2/M7.3)
 
-> هذا الملف هو "الكراسة" اللي طلبتها. اتحدّث بعد M7.2 وبقى فيه كل حاجة من أول سطر كود لحظة التشغيل على جهازك.
+> هذا الملف هو "الكراسة" اللي طلبتها. اتحدّث بعد M7.3 وبقى فيه كل حاجة من أول سطر كود لحظة التشغيل على جهازك.
 > كل الكلام هنا بالعربي وبتفصيل، ومكتوب عشان تفتحه وتطبّق منه خطوة بخطوة على جهازك.
 
 ---
@@ -29,8 +29,9 @@
 | M6 | self-hosting (zvux1/zvux2) + builtins الذاكرة و argc/argv | 29 اختبار |
 | M7.1 | `&&`/`||` بـ short-circuit فعلي | 30 اختبار |
 | M7.2 | `match` على `Result[T, E]` + deep copy | 32 اختبار |
+| M7.3 | فحص حدود المصفوفات/الشرائح وقت التشغيل | 37 اختبار |
 
-M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. M7.1 وM7.2 اكتملوا كمان: short-circuit و`match` مع deep copy. اللي ورانا بعد كده hex literals وفحص حدود وقت التشغيل.
+M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. M7.1 وM7.2 وM7.3 اكتملوا كمان: short-circuit و`match` مع deep copy وفحص حدود وقت التشغيل. اللي ورانا بعد كده hex literals وتوسيع سقف المترجم الذاتي.
 
 ---
 
@@ -73,10 +74,10 @@ make test
 
 ```
 ----
-passed=32 failed=0
+passed=37 failed=0
 ```
 
-لو شفت `passed=32 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=37 failed=0` يبقى كل حاجة تمام.
 
 ---
 
@@ -416,7 +417,7 @@ syscall stdlib is Linux-only; rebuild with -t elf
 1. الـ lexer بيشيل الـ newline → اكتب `;` بعد `alloc(...)`, `&x`, `close(fd)`, وأي استدعاء مرجعه مش مستخدم.
 2. مفيش hex literals → اكتب عشري.
 3. حد المتغيرات 32، حد معاملات الدوال 6.
-4. مفيش فحص حدود للمصفوفات/الشرائح.
+4. من M7.3 فحص حدود المصفوفات/الشرائح شغال وقت التشغيل (شوف القسم 19).
 5. مفيش `free`؛ الـ arena بيزيد بس.
 6. `&&` و`||` بقيا short-circuit في M7.1 (شوف القسم 17).
 7. مفيش `match` ولا deep copy للـ Result.
@@ -474,7 +475,7 @@ python3 tests/check_pe.py build/m5_pe.exe
 
 1. ثبّت `git nasm binutils xxd` (وزود `qemu-user-static` لو ARM).
 2. `git clone https://github.com/SEIbrahimSobhi/Zvux.git && cd Zvux`.
-3. `make clean && make && make test` → لازم `passed=32 failed=0`.
+3. `make clean && make && make test` → لازم `passed=37 failed=0`.
 4. جرّب `./build/zvux0 tests/m1_arith.zx -o m1 && ./m1`.
 5. جرّب `./build/zvux0 tests/m5_fileio.zx -o m5io && ./m5io`.
 6. جرّب `./build/zvux0 tests/m5_pe.zx -o m5.exe -t pe` ثم `python3 tests/check_pe.py m5.exe`.
@@ -539,7 +540,7 @@ Entry stub بيتولّد تلقائياً ويحفظ `argc`/`argv` في الإ�
 
 ```bash
 cd Zvux
-make clean && make && make test        # passed=32 failed=0
+make clean && make && make test        # passed=37 failed=0
 
 # ثلاثة أجيال من المترجم
 make build/zvux1                      # zvux0 يترجم compiler.zx
@@ -580,7 +581,7 @@ make inspect-m6                       # readelf + نفس فحص PE بتاع M5
 ### 13.7 الخلاصة النهائية للتسليم
 
 1. `git clone https://github.com/SEIbrahimSobhi/Zvux.git`
-2. `cd Zvux && make clean && make && make test` → `passed=32 failed=0`
+2. `cd Zvux && make clean && make && make test` → `passed=37 failed=0`
 3. `make build/zvux2` ثم `cmp -s build/zvux2 build/zvux3` بعد توليع zvux3 → fixed point.
 4. `readelf -d build/zvux1` و`readelf -d build/zvux2` → `There is no dynamic section in this file.`
 5. افحص PE بـ `python3 tests/check_pe.py build/m5_pe.exe`.
@@ -615,7 +616,7 @@ make test 2>&1 | tail -12
 
 ```text
 ----
-passed=32 failed=0
+passed=37 failed=0
 ```
 
 ### 14.2 عزل اختبار PE باليد
@@ -781,7 +782,7 @@ rcx = 0x404563  →  قفزة/work queue قيمة الـ syscall رجّعها ف
 ### 16.2 التحقق اللي اتعمل
 
 ```bash
-make clean && make && make test        # passed=32 failed=0
+make clean && make && make test        # passed=37 failed=0
 ```
 
 وعملنا محاكاة لتخريب `rcx` زي اللي بيحصل على CPU حقيقي:
@@ -816,7 +817,7 @@ make clean && make && make test
 ```text
 PASS m5_pe -> PE32+ headers, imports, Win64 calls and -t/-o order verified
 ----
-passed=32 failed=0
+passed=37 failed=0
 ```
 
 ---
@@ -914,11 +915,10 @@ python3 tests/check_pe.py build/m5_pe.exe
 
 M7.2 اتعمل واتشرح بالتفصيل في القسم 18. اللي لسه:
 
-1. M7.3: فحص حدود المصفوفات وقت التشغيل.
-2. M7.4: hex/binary literals وتشخيص أدق.
-3. M7.5: توسيع سقف دوال/محليات المترجم الذاتي.
+1. M7.4: hex/binary literals وتشخيص أدق.
+2. M7.5: توسيع سقف دوال/محليات المترجم الذاتي.
 
-يعني M7.1 وM7.2 بس اللي اتعملوا، مش كل M7.
+يعني M7.1 وM7.2 وM7.3 بس اللي اتعملوا، مش كل M7.
 
 
 ---
@@ -1049,7 +1049,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=32 failed=0
+# passed=37 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1058,5 +1058,143 @@ readelf -d build/zvux2
 # There is no dynamic section in this file.
 ```
 
-لو `make test` طلع `passed=32 failed=0` يبقى M7.1 وM7.2 تمام، والـ self-host
+لو `make test` طلع `passed=37 failed=0` يبقى M7.1 وM7.2 وM7.3 تمام، والـ self-host
 والـ PE لسه زي ما كانوا.
+
+
+---
+
+## 19) M7.3: فحص حدود المصفوفات والشرائح وقت التشغيل ✅
+
+### 19.1 المشكلة اللي كانت موجودة
+
+قبل M7.3، لو كتبت:
+
+```zvux
+let a = [10, 20, 30]
+print(a[5])
+```
+
+ما كانش فيه أي فحص. البرنامج كان بيحسب العنوان `base + 5*8` ويقرأ خانة من
+الإطار، حتى لو برا المصفوفة. نفس الكلام كان ينطبق على `a[5] = 9` وعلى الشرائح.
+
+### 19.2 إيه اللي اتضاف؟
+
+في `bootstrap/stage0.asm`، قبل أي `a[i]` (قراءة أو كتابة) بقينا نطلّع الفحص ده:
+
+```asm
+test eax,eax               ; eax = الفهرس
+js  bounds_trap            ; سالب؟ روح للtrap
+cmp eax, <length>          ; مصفوفة: طولها من الـ symbol / شريحة: [rbp+base+8]
+jae bounds_trap            ; أكبر من أو يساوي الطول؟ روح للtrap
+```
+
+يعني الفهرس المسموح هو `0 .. length-1` بس.
+
+### 19.3 رسالة الخطأ والخروج
+
+فيه routine واحدة مشتركة اسمها `bounds_trap` (الـ label رقم `11`، لأن `16..63`
+محجوزة لأسماء الدوال). الـ routine:
+
+1. بتطبع `index out of bounds` باستخدام `print_str` نفسه اللي بيطبع النصوص.
+2. بتخرج بالكود `3` عن طريق `exit` في لينكس أو `ExitProcess` في PE32+.
+
+الرسالة نفسها اتحطت في بيانات البرنامج مرة واحدة بس عند أول استخدام (lazy)،
+مش كل ما نكتب فحص. وده بيشتغل في ELF والـ PE من غير أي runtime خارجي.
+
+### 19.4 أمثلة عملية
+
+```zvux
+let a = [10, 20, 30]
+print(a[0])
+print(a[2])
+print(a[3])
+exit(0)
+```
+
+شغّله:
+
+```bash
+./build/zvux0 tests/m7_bounds_array.zx -o build/m7_bounds_array.bin
+./build/m7_bounds_array.bin; echo $?
+```
+
+المتوقع:
+
+```text
+10
+30
+index out of bounds
+```
+
+ورمز الخروج `3`.
+
+فهرس سالب:
+
+```zvux
+let a = [10, 20, 30]
+let i = 0 - 1
+print(a[i])
+exit(0)
+```
+
+المتوقع: `index out of bounds` والرمز `3`. (لاحظ إن `-1` كـ unary مش مدعوم،
+بنكتب `0 - 1` زي باقي الاختبارات.)
+
+شريحة:
+
+```zvux
+let a = [10, 20, 30, 40]
+let s = a[1:3]
+print(len(s))
+print(s[0])
+print(s[2])
+exit(0)
+```
+
+المتوقع:
+
+```text
+2
+20
+index out of bounds
+```
+
+والكتابة كمان محمية:
+
+```zvux
+let a = [1, 2, 3]
+a[3] = 9
+print(a[0])
+exit(0)
+```
+
+المتوقع: `index out of bounds` والرمز `3` قبل أي طباعة.
+
+### 19.5 جوّه المترجم
+
+- خطوة القراءة والكتابة كانوا بيخزّنوا معلومات العنصر في `G_EXTRA_A/B/C` قبل
+  `parse_expr`. دلوقتي كمان بنحطهم على الـ stack ونرجّعهم بعده، عشان أي
+  expression مركّب جوّه `[...]` ما يبوّظش الطول.
+- الفحص بيعتمد على `add_patch` / `set_label` زي باقي القفزات، مفيش عناوين
+  مكتوبة بالأيد.
+- اختبار `expect_pe m7_bounds_array` بيتأكد إن الـ trap اترجم في PE كمان.
+
+### 19.6 حدود صادقة
+
+- فهرسة النصوص (`"abc"[5]`) لسه مفيهاش فحص وقت تشغيل.
+- تجاوز الـ 8 MiB للـ arena لسه مفيش فحص له.
+- الـ `match` والـ bounds اضافوا في Stage-0 بس؛ الـ self-host لسه Zvux Core،
+  والـ fixed point `zvux2 == zvux3` ما اتكسرش.
+
+### 19.7 التحقق الكامل
+
+```bash
+cd Zvux
+make clean && make && make test
+# passed=37 failed=0
+make inspect-m6
+# self-host fixed point zvux2 == zvux3
+python3 tests/check_pe.py build/m5_pe.exe
+# PE32+ structure OK
+```

@@ -1,0 +1,5 @@
+// M7.3: negative indices are rejected at runtime.
+let a = [10, 20, 30]
+let i = 0 - 1
+print(a[i])
+exit(0)

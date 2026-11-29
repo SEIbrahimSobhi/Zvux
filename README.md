@@ -1,4 +1,4 @@
-# Zvux — v1.0 (M1–M6) + M7.1/M7.2: من assembly نقي إلى مترجم يترجم نفسه #
+# Zvux — v1.0 (M1–M6) + M7.1/M7.2/M7.3: من assembly نقي إلى مترجم يترجم نفسه #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
@@ -13,7 +13,8 @@
 > بوابة M5 اكتملت: `passed=26 failed=0`.
 > بوابة M6 اكتملت: `passed=29 failed=0` وفيها نقطة ثبات (fixed point) `zvux2 == zvux3`.
 > M7.1: short-circuit لـ `&&`/`||` → `passed=30 failed=0`.
-> M7.2: `match` على `Result[T, E]` + deep copy للـ payload → `passed=32 failed=0`.
+> M7.2: `match` على `Result[T, E]` + deep copy للـ payload → `passed=37 failed=0`.
+> M7.3: فحص حدود المصفوفات/الشرائح وقت التشغيل → `passed=37 failed=0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -43,7 +44,7 @@ exit(0)               // خروج برمز 0
 - `str`, arrays, slices, pointers, structs → تمّت في Milestone 3 (انظر القسم 14).
 - `Result[T,E]`, null safety, Arena, comptime, diagnostics ملوّنة → تمّت في Milestone 4 (انظر القسم 15).
 - syscall stdlib كامل وPE32+ → Milestone 5.
-- `match` و deep-copy للـ Result وفحص حدود وقت التشغيل → لسه ورانا بعد M6 (مش TODO، تحسينات مستقبلية).
+- `match` و deep-copy للـ Result وفحص حدود وقت التشغيل اتنفّذوا في M7.1–M7.3.
 - إعادة كتابة المترجم بـ `.zx` والـ self-hosting → اكتملت في M6 (انظر القسم 17).
 
 ---
@@ -731,8 +732,8 @@ make inspect-m3                   # يفكّ كود build/m3_struct من 0x4000B
 
 - كل برنامج `.zx` يولّده المترجم هو **ELF64 Linux x86-64 فقط** في هذه المرحلة.
   "كل الأنظمة والأجهزة" ما زالت هدفاً لمراحل لاحقة (PE32+ وbackend معماري آخر).
-- لا يوجد GC ولا فحص حدود للشرائح/المصفوفات: `a[5]` على مصفوفة طولها 3 يقرأ خانة مجاورة
-  من الإطار. M4 أضاف تشخيصاً ملوّناً، لكن فحص الحدود **وقت التشغيل** ما زال مؤجلاً.
+- لا يوجد GC. فحص حدود المصفوفات/الشرائح وقت التشغيل اتنفّذ في M7.3: `a[5]` على مصفوفة
+  طولها 3 بقى يطبع `index out of bounds` ويخرج بـ 3 بدل ما يقرأ خانة مجاورة.
 - `&&` و`||` بقيا short-circuit من M7.1 (انظر اختبار `m7_shortcircuit`).
 - M7.2 أضاف `match` على `Result[T, E]` مع نسخة مستقلة من الـ payload (انظر القسم 18).
 - الـ structs لا تدعم التداخل ولا المعلومات الوصفية إلا في حدود 6 حقول i64 لكل struct.
@@ -922,7 +923,7 @@ print(unwrap_err(e))   // 7
 - كل برنامج `.zx` كان **Linux x86-64 ELF64 فقط** حتى M4؛ من M5 بقى فيه هدف PE32+ كمان (قسم 16).
 - M7.2 أضاف `match` و deep copy للقيمة جوه `Ok`/`Err`؛ لسه مفيش generic type checking حقيقي.
 - الـ arena بيزيد فقط؛ مفيش `free` ولا فحص تجاوز الـ 8 MiB.
-- مفيش فحص حدود للمصفوفات/الشرائح وقت التشغيل (زي M3).
+- من M7.3 فحص حدود المصفوفات/الشرائح شغال وقت التشغيل (البحث عن `index out of bounds`).
 - `&&` و`||` بقيا short-circuit من M7.1، و`match` اتضاف في M7.2.
 - **فخّ السطر:** الـ lexer بيشيل الـ newline، ف لو كتبت:
 
@@ -1121,7 +1122,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=32 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=37 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1163,7 +1164,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=32 failed=0
+make clean && make && make test          # passed=37 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1275,7 +1276,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=32 failed=0  (من ضمنها m7_match و m7_error_match)
+# passed=37 failed=0  (من ضمنها m7_match و m7_error_match)
 make inspect-m6
 # self-host fixed point zvux2 == zvux3 لسه شغال
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1290,8 +1291,94 @@ fixed point قايم. الـ `match` دلوقتي جزء من **Stage-0** بس؛
 
 ### 18.6 اللي لسه داخل M7
 
-1. M7.3: فحص حدود المصفوفات/الشرائح وقت التشغيل.
-2. M7.4: hex/binary literals وتشخيص أدق.
-3. M7.5: توسيع سقف دوال/محليات المترجم الذاتي.
+1. M7.4: hex/binary literals وتشخيص أدق.
+2. M7.5: توسيع سقف دوال/محليات المترجم الذاتي.
 
-يعني M7.1 وM7.2 بس اللي اتعملوا، مش كل M7.
+يعني M7.1 وM7.2 وM7.3 بس اللي اتعملوا، مش كل M7.
+
+
+---
+
+## 19) Milestone 7.3: فحص حدود المصفوفات والشرائح وقت التشغيل (مكتمل)
+
+### 19.1 المشكلة
+
+قبل M7.3، لو كتبت:
+
+```zvux
+let a = [10, 20, 30]
+print(a[5])
+```
+
+البرنامج كان يقرأ خانة مجاورة في الإطار بدون أي تحذير. نفس الحكاية مع الكتابة
+`a[5] = 9` ومع الشرائح.
+
+### 19.2 الحل المولّد
+
+قبل كل عملية قراءة أو كتابة على مصفوفة/شريحة، المترجم بيطلّع فحصين:
+
+```asm
+test eax,eax              ; الفهرس سالب؟
+js  bounds_trap
+cmp eax, <length>         ; المصفوفة: طول ثابت / الشريحة: [rbp+base+8]
+jae bounds_trap
+; بعدين الكود الأصلي: lea/load base, shl 3, add, load/store
+```
+
+`bounds_trap` routine واحدة مشتركة بتطبع:
+
+```text
+index out of bounds
+```
+
+وبتخرج برمز `3`. الرسالة نفسها بتتحط مرة واحدة في بيانات البرنامج عند أول استخدام،
+مش كل مرة. الـ routine شغالة في ELF (syscall `write`/`exit`) وفي PE32+
+(`WriteFile` / `ExitProcess`) لأنها بتستخدم نفس `print_str` الموجود.
+
+ملاحظة تقنية مهمة: رقم الـ label بتاع الـ trap هو `11` (خانة builtin). خانة `16`
+محجوزة لأول دالة مستخدم، فما ينفعش نستخدمها للـ trap — ده اللي عمل regression
+صغير أثناء التطوير واتصلح قبل أي push.
+
+### 19.3 الاختبارات
+
+```zvux
+let a = [10, 20, 30]
+print(a[0])
+print(a[2])
+print(a[3])
+exit(0)
+```
+
+المتوقع:
+
+```text
+10
+30
+index out of bounds
+```
+
+ورمز الخروج `3`. اختبارات تانية:
+
+- `m7_bounds_negative`: فهرس سالب (`0 - 1`) → نفس الرسالة والرمز.
+- `m7_bounds_slice`: شريحة طولها 2، فهرس `2` → trap.
+- `m7_bounds_store`: `a[3] = 9` → trap يعني الفحص شغال للقراءة والكتابة.
+- `m7_bounds_array` تحت هدف `-t pe` كمان، عشان نتأكد إن الـ trap اترجم في PE.
+
+### 19.4 التحقق
+
+```bash
+cd Zvux
+make clean && make && make test
+# passed=37 failed=0
+make inspect-m6
+# self-host fixed point zvux2 == zvux3
+python3 tests/check_pe.py build/m5_pe.exe
+# PE32+ structure OK
+```
+
+### 19.5 حدود صادقة
+
+- فهرسة النصوص (strings) لسه مفيهاش فحص وقت تشغيل.
+- تجاوز الـ arena (أكتر من 8 MiB) لسه مفيش فحص له.
+- الـ `match` والـ bounds اضافوا في Stage-0؛ `bootstrap/compiler.zx` لسه Zvux Core
+  نقي والـ fixed point قايم.
