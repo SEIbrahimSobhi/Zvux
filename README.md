@@ -23,7 +23,7 @@
 > M9.3: إصلاح طباعة الأعداد السالبة في المترجم الذاتي → `passed=49 failed=0`.
 > M9.4: مكتبتا bits وctype → `passed=50 failed=0`.
 > M9.5: تنسيق الأعداد ومولّد عشوائي → `passed=51 failed=0`.
-> M9.6: بحث في النصوص وترتيب المصفوفات → `passed=59 failed=0`.
+> M9.6: بحث في النصوص وترتيب المصفوفات → `passed=60 failed=0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -1131,7 +1131,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=59 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=60 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1173,7 +1173,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=59 failed=0
+make clean && make && make test          # passed=60 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1285,7 +1285,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=59 failed=0  (من ضمنها m7_match و m7_error_match)
+# passed=60 failed=0  (من ضمنها m7_match و m7_error_match)
 make inspect-m6
 # self-host fixed point zvux2 == zvux3 لسه شغال
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1375,7 +1375,7 @@ index out of bounds
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1442,7 +1442,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1493,7 +1493,7 @@ bash tests/check_pe.sh build/m5_pe.exe
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1569,7 +1569,7 @@ ARM)، هيطبع تحذير إن الأرقام داخلها overhead من `qem
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1657,7 +1657,7 @@ bash tools/zxbundle.sh demo.zx -o build/demo.bundled.zx
 
 ```bash
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 make bundle
 make inspect-m6
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1726,7 +1726,7 @@ print(~5 & 3)      // خطأ: استخدم قوسين
 
 ```bash
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 ```
 
 ### 25.5 حدود صادقة
@@ -1771,7 +1771,7 @@ make clean && make && make test
 
 ```bash
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 ```
 
 
@@ -1790,7 +1790,7 @@ make clean && make && make test
 
 ```bash
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 ```
 
 
@@ -1802,7 +1802,7 @@ make clean && make && make test
 - `stdlib/sort.zx`: `arr_sort` (selection sort في المكان) و`arr_binary_search`
   على مصفوفة مرتّبة، وكلهم شغالين على `&array` + الطول.
 - الاختبار `tests/m9_stdlib_search_sort.zx` بيطلع `6 / -1 / 0 / 4 / 1 / 2 / 5 / 9 / 2 / -1`.
-- `make clean && make && make test` → `passed=59 failed=0`.
+- `make clean && make && make test` → `passed=60 failed=0`.
 
 ---
 
@@ -1822,7 +1822,7 @@ make clean && make && make test
 - **Optional semicolons:** the self-hosted compiler inserts `;` at a newline
   after a value or a closing delimiter, so one source style works in both
   compilers. Explicit `;` remains valid.
-- Tests: 58 total (`passed=59 failed=0`), including Arabic identifiers,
+- Tests: 58 total (`passed=60 failed=0`), including Arabic identifiers,
   optional semicolons, and unary/binary composition compiled by both `zvux0`
   and `zvux2`.
 
@@ -1840,17 +1840,35 @@ bash tools/zvux demo.zx -o demo.bin # bundle, compile only
   hand-encoded ARMv8-A instructions (MOVZ/MOVK, ADD/SUB/MUL/UDIV/MSUB,
   LDR/STR/STRB, CBZ/CBNZ/B.cond/B, SVC). No assembler, linker, libc or
   runtime is involved in the generated program.
-- Supported source subset: `let`, assignment, `print(int)`, `exit(int)`,
-  `if/else`, `while`, decimal literals, UTF-8 identifiers, `+ - * / %`,
-  `== != < <= > >=`, parentheses, unary `-`.
-- Not yet in this target: strings, arrays, pointers, structs, functions,
-  raw syscalls, PE. The x86-64 target keeps the full feature set.
-- `tests/m11_arm64.zx` runs under `qemu-aarch64-static`; the ELF has no
-  dynamic section. Total tests: `passed=59 failed=0` (skipped automatically
-  if qemu-aarch64-static is not installed).
+- Supported source subset: `let`, assignment, `print(int)`, `print("text")`,
+  `exit(int)`, `if/else`, `while`, decimal literals, UTF-8 identifiers and
+  string contents, `+ - * / %`, `== != < <= > >=`, parentheses, unary `-`,
+  arrays `[a, b, c]`, `a[i]`, `a[i] = v` and `len(a)`.
+- Not yet in this target: pointers, structs, functions, raw syscalls, PE.
+  The x86-64 target keeps the full feature set.
+- `tests/m11_arm64.zx` and `tests/m12_arm64_data.zx` run under
+  `qemu-aarch64-static`; both ELFs have no dynamic section. Total tests:
+  `passed=60 failed=0` (ARM tests skip automatically if qemu-aarch64-static
+  is not installed).
 
 ```bash
 make                        # builds zvux0 and zvux-arm64
 make test-a64               # compile and run the AArch64 test
 readelf -h build/m11_arm64.a64 | grep Machine
 ```
+
+
+---
+
+## 32) Milestone 12: ARM data section (strings + arrays)
+
+- `bootstrap/arm64.zx` now emits **two PT_LOAD segments**: R|X code at
+  `0x400000` and R|W string data at `0x410000`. String bytes are collected
+  at compile time and addressed with `ADR` (PC-relative), so no runtime
+  allocator or libc is needed.
+- Escape sequences in string literals: `\n`, `\t`, `\0`. UTF-8 bytes are
+  copied verbatim (tested with Arabic text).
+- Arrays: `let a = [10, 20, 30]`, indexed read `a[i]`, indexed write
+  `a[i] = v`, and `len(a)`. Storage is a bump region in the generated
+  program's stack frame; no bounds checks yet (documented limitation).
+- `make test-a64` runs both ARM tests; `passed=60 failed=0`.

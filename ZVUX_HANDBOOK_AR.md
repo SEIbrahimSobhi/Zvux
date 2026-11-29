@@ -83,10 +83,10 @@ make test
 
 ```
 ----
-passed=59 failed=0
+passed=60 failed=0
 ```
 
-لو شفت `passed=59 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=60 failed=0` يبقى كل حاجة تمام.
 
 ---
 
@@ -488,7 +488,7 @@ bash tests/check_pe.sh build/m5_pe.exe
 
 1. ثبّت `git nasm binutils xxd` (وزود `qemu-user-static` لو ARM).
 2. `git clone https://github.com/SEIbrahimSobhi/Zvux.git && cd Zvux`.
-3. `make clean && make && make test` → لازم `passed=59 failed=0`.
+3. `make clean && make && make test` → لازم `passed=60 failed=0`.
 4. جرّب `./build/zvux0 tests/m1_arith.zx -o m1 && ./m1`.
 5. جرّب `./build/zvux0 tests/m5_fileio.zx -o m5io && ./m5io`.
 6. جرّب الميزات الجديدة:
@@ -559,7 +559,7 @@ Entry stub بيتولّد تلقائياً ويحفظ `argc`/`argv` في الإ�
 
 ```bash
 cd Zvux
-make clean && make && make test        # passed=59 failed=0
+make clean && make && make test        # passed=60 failed=0
 
 # ثلاثة أجيال من المترجم
 make build/zvux1                      # zvux0 يترجم compiler.zx
@@ -600,7 +600,7 @@ make inspect-m6                       # readelf + نفس فحص PE بتاع M5
 ### 13.7 الخلاصة النهائية للتسليم
 
 1. `git clone https://github.com/SEIbrahimSobhi/Zvux.git`
-2. `cd Zvux && make clean && make && make test` → `passed=59 failed=0`
+2. `cd Zvux && make clean && make && make test` → `passed=60 failed=0`
 3. `make build/zvux2` ثم `cmp -s build/zvux2 build/zvux3` بعد توليع zvux3 → fixed point.
 4. `readelf -d build/zvux1` و`readelf -d build/zvux2` → `There is no dynamic section in this file.`
 5. افحص PE بـ `bash tests/check_pe.sh build/m5_pe.exe`.
@@ -635,7 +635,7 @@ make test 2>&1 | tail -12
 
 ```text
 ----
-passed=59 failed=0
+passed=60 failed=0
 ```
 
 ### 14.2 عزل اختبار PE باليد
@@ -795,7 +795,7 @@ rcx = 0x404563  →  قفزة/work queue قيمة الـ syscall رجّعها ف
 ### 16.2 التحقق اللي اتعمل
 
 ```bash
-make clean && make && make test        # passed=59 failed=0
+make clean && make && make test        # passed=60 failed=0
 ```
 
 وعملنا محاكاة لتخريب `rcx` زي اللي بيحصل على CPU حقيقي:
@@ -830,7 +830,7 @@ make clean && make && make test
 ```text
 PASS m5_pe -> PE32+ headers, imports, Win64 calls and -t/-o order verified
 ----
-passed=59 failed=0
+passed=60 failed=0
 ```
 
 ---
@@ -1059,7 +1059,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1068,7 +1068,7 @@ readelf -d build/zvux2
 # There is no dynamic section in this file.
 ```
 
-لو `make test` طلع `passed=59 failed=0` يبقى M7.1 لحد M7.5 تمام، والـ self-host
+لو `make test` طلع `passed=60 failed=0` يبقى M7.1 لحد M7.5 تمام، والـ self-host
 والـ PE لسه زي ما كانوا.
 
 
@@ -1202,7 +1202,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1287,7 +1287,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1362,7 +1362,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1444,14 +1444,14 @@ make bench N=5
 2. `.idx_push` بيقرأ نوع العنصر من `r11` بدل ما يقرأ من `rbx`.
 3. الاختبار `tests/m7_bounds_assign.zx` اتضاف وبيتأكد إن النتيجة `3`.
 
-الاختبار الكامل بقى `passed=59 failed=0` والـ self-host لسه fixed point.
+الاختبار الكامل بقى `passed=60 failed=0` والـ self-host لسه fixed point.
 
 ### 22.5 التحقق
 
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1561,7 +1561,7 @@ done
 
 `tests/m9_stdlib.zx` بيمتحن كل الدوال دي، واتضاف `expect_ok_bundled` في
 `tests/run.sh` عشان يجمّع الملف أولاً وبعدين يترجمه ويشغّله.
-النتيجة الكاملة بقت `passed=59 failed=0`.
+النتيجة الكاملة بقت `passed=60 failed=0`.
 
 ### 24.6 حدود صادقة (مهم)
 
@@ -1627,7 +1627,7 @@ print(~5 & 3);      // خطأ "unexpected token"
 ```
 
 وضيفنا اختبار تالت في `run.sh` بيترجم نفس الملف بـ `zvux2` ويقارن النتيجة.
-الإجمالي بقى `passed=59 failed=0`.
+الإجمالي بقى `passed=60 failed=0`.
 
 ### 25.5 حدود صادقة
 
@@ -1707,7 +1707,7 @@ print(to_lower(65))
 ### 27.3 الاختبار
 
 `tests/m9_stdlib_bits.zx` اتضاف للمشغّل، والإجمالي بقى
-`passed=59 failed=0`. كل الدوال Zvux نقي وبدون أي تبعية.
+`passed=60 failed=0`. كل الدوال Zvux نقي وبدون أي تبعية.
 
 
 ---
@@ -1748,7 +1748,7 @@ print(rand_range(&seed, 1, 6))
 ### 28.3 الاختبار
 
 `tests/m9_stdlib_format_rand.zx` اتضاف، والإجمالي بقى
-`passed=59 failed=0`. كل hydrochlor
+`passed=60 failed=0`. كل hydrochlor
 dاخل المكتبة Zvux نقي.
 
 
@@ -1780,7 +1780,7 @@ print(arr_binary_search(&a, len(a), 5))
 
 ### 29.3 الاختبار
 
-`tests/m9_stdlib_search_sort.zx` اتضاف، والإجمالي `passed=59 failed=0`.
+`tests/m9_stdlib_search_sort.zx` اتضاف، والإجمالي `passed=60 failed=0`.
 
 ### 29.4 الحالة النهائية لمرحلة الإنشاء
 
@@ -1854,11 +1854,11 @@ exit(0)
 
 اتضافت ٥ اختبارات: `m10_unary` و`m10_unicode` و`m10_no_semi` (بـ `zvux0`)،
 ونسخ للمترجم الذاتي `m10_unary_self` و`m10_unicode_self` و`m10_no_semi`.
-الإجمالي بقى `passed=59 failed=0`.
+الإجمالي بقى `passed=60 failed=0`.
 
 ```bash
 make clean && make && make test
-# passed=59 failed=0
+# passed=60 failed=0
 ```
 
 ### 30.6 الفاصلة المنقوطة بقت اختيارية في المترجم الذاتي
@@ -1947,5 +1947,66 @@ readelf -d build/m11_arm64.a64                  # no dynamic section
 
 ### 31.5 الاختبارات
 
-`passed=59 failed=0` — اتضاف اختبار واحد `m11_arm64` بيشغّل فعلياً على
+`passed=60 failed=0` — اتضاف اختبار واحد `m11_arm64` بيشغّل فعلياً على
 qemu-aarch64 ويتأكد إن مفيش dynamic section.
+
+
+---
+
+## 32) Milestone 12: قسم البيانات في هدف ARM (نصوص + مصفوفات) ✅
+
+### 32.1 إيه اللي اتضاف بالظبط
+
+بعد ما M11 سلّم هدف ARM بالحسابات والـ if والـ while، هنا ضفنا **قسم بيانات**
+حقيقي جوه ملف ELF الناتج:
+
+- الملف بقى فيه **PT_LOAD اتنين**: أول واحد للكود (قراءة/تنفيذ) على
+  `0x400000`، والتاني للنصوص (قراءة/كتابة) على `0x410000`.
+- ثابت النص (`"مرحبا"`) بيتبعت في الـ data section وقت الترجمة، والكود
+  بيوصل له بتعليمة `ADR` (عنوان نسبي من الـ PC) — مفيش malloc ولا libc.
+- الهروبات `\n` و`\t` و`\0` شغالة، والحروف العربية ب تنسخ كما هي UTF-8.
+
+### 32.2 المصفوفات
+
+```zvux
+let a = [10, 20, 30]
+print(a[0])        // 10
+let i = 2
+a[i] = a[0] * 4    // a[2] بقى 40
+print(len(a))      // 3
+```
+
+المصفوفة بتتخزن في منطقة مخصصة على الـ stack، والفهرس بيتضرب في 8
+(حجم العنصر) قبل الوصول. لسه **مفيش فحص حدود** — لو كتبت `a[9]` هتقرأ
+منطقة تانية؛ ده موثّث كحدود حالية للنسخة دي.
+
+### 32.3 أوامر التجربة
+
+```bash
+make                       # يبني zvux0 وzvux-arm64
+make test                  # 60 اختبار
+make test-a64              # اختبارات ARM بس
+qemu-aarch64-static build/m12_arm64_data.a64
+readelf -l build/m12_arm64_data.a64 | grep LOAD    # اتنين PT_LOAD
+readelf -d build/m12_arm64_data.a64                # no dynamic section
+```
+
+### 32.4 النتيجة
+
+`passed=60 failed=0`. اختبار `tests/m12_arm64_data.zx` بيطبع:
+
+```
+sum=60
+len=3
+40
+sci: مرحبا
+```
+
+يعني النص والمصفوفة والفهرسة والكتابة فيها و`len` كلهم شغالين فعلياً على
+qemu-aarch64. الـ self-hosting والـ fixed point والـ PE والـ x86 tests كلها
+لسه زي ما هي — مفيش حاجة اتكسرت.
+
+### 32.5 إيه لسه باقي لهدف ARM
+
+دوال (functions)، مؤشرات، structs، syscalls خام، وPE. وكمان هدف WASM
+للويب وMach-O لـ macOS. كل دول في الخريطة اللي بعد كده.

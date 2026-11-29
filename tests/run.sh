@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (M1-M8 + M9 stdlib/bundler + bitwise ops).
+# ZVUX acceptance tests (M1-M12: x86-64, PE, self-host, AArch64 target).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -278,26 +278,26 @@ expect_ok_selfhost m10_unicode_self $'41\n0' 0
 expect_ok_selfhost m10_no_semi $'10\n1' 0
 
 expect_aarch64() {
+    local name="$1" expected="$2"
     if ! command -v qemu-aarch64-static >/dev/null 2>&1; then
         echo "SKIP aarch64 (qemu-aarch64-static not installed)"
         return
     fi
-    local expected=$'42\n245\n5\n0\n-28\n1\n0\n1\n1\n2\n0\n1\n2\n21\n5\n5\n10\n8'
-    local log="build/m11_arm64.log" out="build/m11_arm64.out" bin="build/m11_arm64.a64"
+    local log="build/${name}.log" out="build/${name}.out" bin="build/${name}.a64"
     if ! timeout 60 "${RUN[@]}" ./build/zvux0 bootstrap/arm64.zx -o build/zvux-arm64 >"$log" 2>&1; then
         echo "FAIL aarch64: cannot build zvux-arm64"
         cat "$log"
         fail=$((fail+1))
         return
     fi
-    if ! timeout 60 "${RUN[@]}" ./build/zvux-arm64 tests/m11_arm64.zx -o "$bin" >>"$log" 2>&1; then
-        echo "FAIL aarch64: cannot compile test"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-arm64 "tests/${name}.zx" -o "$bin" >>"$log" 2>&1; then
+        echo "FAIL aarch64: cannot compile $name"
         cat "$log"
         fail=$((fail+1))
         return
     fi
     if ! readelf -d "$bin" 2>&1 | grep -q 'There is no dynamic section'; then
-        echo "FAIL aarch64: unexpected dynamic section"
+        echo "FAIL aarch64: unexpected dynamic section in $name"
         fail=$((fail+1))
         return
     fi
@@ -306,15 +306,16 @@ expect_aarch64() {
     local actual
     actual="$(printf '%s' "$(cat "$out")")"
     if [ "$actual" = "$expected" ] && [ "$code" -eq 0 ]; then
-        echo "PASS m11_arm64 (AArch64 ELF, qemu) -> $(printf %q "$actual") exit=$code"
+        echo "PASS $name (AArch64 ELF, qemu) -> $(printf %q "$actual") exit=$code"
         pass=$((pass+1))
     else
-        echo "FAIL m11_arm64 -> expected=$(printf %q "$expected")/0 got=$(printf %q "$actual")/$code"
+        echo "FAIL $name -> expected=$(printf %q "$expected")/0 got=$(printf %q "$actual")/$code"
         fail=$((fail+1))
     fi
 }
 
-expect_aarch64
+expect_aarch64 m11_arm64 $'42\n245\n5\n0\n-28\n1\n0\n1\n1\n2\n0\n1\n2\n21\n5\n5\n10\n8'
+expect_aarch64 m12_arm64_data $'sum=60\nlen=3\n40\nsci: مرحبا'
 
 echo "----"
 echo "passed=$pass failed=$fail"

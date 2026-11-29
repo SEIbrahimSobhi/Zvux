@@ -1,0 +1,11 @@
+// M12: AArch64 data section -- string literals + arrays + len().
+let a = [10, 20, 30]
+print("sum=")
+print(a[0] + a[1] + a[2])
+print("len=")
+print(len(a))
+let i = 2
+a[i] = a[0] * 4
+print(a[2])
+print("sci: مرحبا\n")
+exit(0)

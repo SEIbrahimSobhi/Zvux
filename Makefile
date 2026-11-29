@@ -32,8 +32,13 @@ build/m11_arm64.a64: build/zvux-arm64 tests/m11_arm64.zx
 	$(RUN) ./build/zvux-arm64 tests/m11_arm64.zx -o build/m11_arm64.a64
 	chmod +x build/m11_arm64.a64
 
-test-a64: build/m11_arm64.a64
+build/m12_arm64_data.a64: build/zvux-arm64 tests/m12_arm64_data.zx
+	$(RUN) ./build/zvux-arm64 tests/m12_arm64_data.zx -o build/m12_arm64_data.a64
+	chmod +x build/m12_arm64_data.a64
+
+test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64
 	qemu-aarch64-static build/m11_arm64.a64
+	qemu-aarch64-static build/m12_arm64_data.a64
 
 bench: build/zvux0
 	bash tests/bench.sh $(N)
