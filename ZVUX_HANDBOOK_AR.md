@@ -38,7 +38,7 @@ M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، وا
 
 ```bash
 sudo apt update
-sudo apt install -y git nasm binutils xxd
+sudo apt install -y git nasm binutils xxd build-essential python3
 uname -m
 ```
 
@@ -582,3 +582,87 @@ make inspect-m6                       # readelf + نفس فحص PE بتاع M5
 4. `readelf -d build/zvux1` و`readelf -d build/zvux2` → `There is no dynamic section in this file.`
 5. افحص PE بـ `python3 tests/check_pe.py build/m5_pe.exe`.
 6. أي سؤال أو fail، ابعت سطر الأمر ورسالة الخطأ كما هي من غير تعديل.
+
+---
+
+## 14) لو `make test` ظهر واقف بعد `PASS m5_fileio`
+
+أول 23 اختبار اللي ظهروا قدامك كلهم `PASS`، يعني المترجم واللغة سليمين لحد هنا.
+اللي بعد `m5_fileio` مباشرة هو اختبار **PE32+**، وبعده `m6_nested` و`m6_builtins`
+والـ self-host. يعني الوقوف - لو حقيقي - بيكون في واحد من دول، مش في حاجة اتكسرت قبل كده.
+
+### 14.1 جرّب كده أولاً (ترتيب مهم)
+
+```bash
+# 1) لو الطرفية نفسها مجمدة: اضغط Ctrl+Q ثم Enter
+#    (دي حالة نادرة بتحصل بالـ Ctrl+S بالغلط وتسمى XOFF)
+
+# 2) افتح terminal تاني وشوف هل فيه عملية شغالة أصلاً:
+ps aux | grep -E 'make|zvux0|check_pe|python3' | grep -v grep
+```
+
+لو مفيشprocesses، يبقى الـ `make test` خلص فعلاً وانت بس محتاج تطلع لآخر السطر:
+
+```bash
+cd ~/Zvux
+make test 2>&1 | tail -12
+```
+
+المفروض تشوف آخر سطرين:
+
+```text
+----
+passed=29 failed=0
+```
+
+### 14.2 عزل اختبار PE باليد
+
+```bash
+cd ~/Zvux
+./build/zvux0 tests/m5_pe.zx -o build/m5_pe.exe -t pe; echo "compile=$?"
+python3 tests/check_pe.py build/m5_pe.exe; echo "pe=$?"
+./build/zvux0 tests/m5_error_pe_syscall.zx -o /tmp/x.exe -t pe; echo "err=$?"
+```
+
+المتوقع:
+
+```text
+compile=0
+PE32+ structure OK: build/m5_pe.exe bytes: 2560
+pe=0
+syscall stdlib is Linux-only; rebuild with -t elf
+err=1
+```
+
+لو `python3` مش موجود، ثبّته:
+
+```bash
+sudo apt install -y python3
+```
+
+### 14.3 عزل باقي اختبارات M6 باليد
+
+```bash
+cd ~/Zvux
+./build/zvux0 tests/m6_nested.zx   -o build/n6 && ./build/n6
+./build/zvux0 tests/m6_builtins.zx -o build/b6 && ./build/b6
+make build/zvux1
+make build/zvux2
+./build/zvux2 bootstrap/compiler.zx -o build/zvux3
+cmp -s build/zvux2 build/zvux3 && echo "FIXED POINT ✅"
+```
+
+المتوقع: `40`، ثم `65 / 123456 / 987654321 / 1 / 1`، ثم `FIXED POINT ✅`.
+
+### 14.4 عن جهازك (HP g60 / 4 GB RAM / 500 GB HDD / كالي + ويندوز)
+
+- الجهاز ده **كافي جداً**: المترجم حجمه صغير والاختبارات كلها تنتهي في ثواني.
+- 4 جيجا رام و500 جيجا هارد كافيين بكتير؛ المشكلة مش موارد.
+- المهم إن `uname -m` يطلع `x86_64`. لو طلع `i386` يبقى لازم `qemu-user-static`.
+- كالي جنب ويندوز (dual boot) تمام، بس اختار كالي من قائمة الإقلاع وشتغل من مجلد `~/Zvux`.
+- لو حصل تجميد حقيقي، اضغط `Ctrl+C`، ثم ابعتلي:
+  1. آخر 5 أسطر قبل التجميد،
+  2. ناتج `ps aux | grep -E 'make|zvux0|check_pe'`،
+  3. ناتج `uname -m`.
+
+> ملاحظة: الصورة اللي بعتها مش قادر أقرأها هنا؛ انسخ النص بدلها أو اكتب آخر سطر ظاهر.
