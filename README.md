@@ -563,7 +563,7 @@ print(2 * fact(4))         // 48
 ```bash
 # 1) ثبّت الأدوات المطلوبة
 sudo apt update
-sudo apt install -y git nasm binutils build-essential
+sudo apt install -y git nasm binutils build-essential python3
 
 # 2) انزل المشروع
 git clone https://github.com/SEIbrahimSobhi/Zvux.git zvux
