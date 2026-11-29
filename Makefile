@@ -40,7 +40,11 @@ build/m16_arm64_fn.a64: build/zvux-arm64 tests/m16_arm64_fn.zx
 	$(RUN) ./build/zvux-arm64 tests/m16_arm64_fn.zx -o build/m16_arm64_fn.a64
 	chmod +x build/m16_arm64_fn.a64
 
-test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64 build/m16_arm64_fn.a64
+build/m17_bounds.a64: build/zvux-arm64 tests/m17_bounds.zx
+	$(RUN) ./build/zvux-arm64 tests/m17_bounds.zx -o build/m17_bounds.a64
+	chmod +x build/m17_bounds.a64
+
+test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64 build/m16_arm64_fn.a64 build/m17_bounds.a64
 	qemu-aarch64-static build/m11_arm64.a64
 	qemu-aarch64-static build/m12_arm64_data.a64
 	qemu-aarch64-static build/m16_arm64_fn.a64
@@ -59,10 +63,14 @@ build/m14_wasm_data.wasm: build/zvux-wasm tests/m14_wasm_data.zx
 build/m15_wasm_fn.wasm: build/zvux-wasm tests/m15_wasm_fn.zx
 	$(RUN) ./build/zvux-wasm tests/m15_wasm_fn.zx -o build/m15_wasm_fn.wasm
 
-test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm
+build/m17_bounds.wasm: build/zvux-wasm tests/m17_bounds.zx
+	$(RUN) ./build/zvux-wasm tests/m17_bounds.zx -o build/m17_bounds.wasm
+
+test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm
 	bash tests/check_wasm.sh build/m13_wasm.wasm
 	bash tests/check_wasm.sh build/m14_wasm_data.wasm
 	bash tests/check_wasm.sh build/m15_wasm_fn.wasm
+	bash tests/check_wasm.sh build/m17_bounds.wasm
 
 bench: build/zvux0
 	bash tests/bench.sh $(N)

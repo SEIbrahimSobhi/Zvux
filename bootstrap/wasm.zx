@@ -324,6 +324,17 @@ fn emit_load64(ctx: i64) -> i64 {
     emit8(ctx, 3);
     return emit8(ctx, 0);
 }
+fn emit_bounds(ctx: i64, cnt: i64) -> i64 {
+    emit_local(ctx, 0x22, 190);          // local.tee 190: save index
+    emit_local(ctx, 0x20, 190);          // local.get 190: keep index on stack
+    emit_i64(ctx, cnt);
+    emit_op(ctx, 0x5A);                  // i64.ge_u
+    emit_op(ctx, 0x04); emit8(ctx, 0x40); // if void
+    emit_op(ctx, 0x00);                  // unreachable
+    emit_op(ctx, 0x0B);                  // end
+    return 0;
+}
+
 fn emit_array_addr(ctx: i64, base: i64) -> i64 {
     emit_i64(ctx, 8);
     emit_op(ctx, 0x7E);                 // i64.mul
@@ -556,6 +567,7 @@ fn parse_primary(ctx: i64) -> i64 {
         if (tok(ctx, get64(ctx, 16), 0) == 23) {
             advance(ctx);
             parse_expr(ctx, 1);
+            emit_bounds(ctx, get32(get64(ctx, 192), slot * 4));
             emit_array_addr(ctx, get32(get64(ctx, 184), slot * 4));
             emit_load64(ctx);
             expect(ctx, 24);
@@ -682,7 +694,7 @@ fn parse_fn(ctx: i64) -> i64 {
     emit_i64(ctx, 0);
     put64(rec, 16, fb);
     put64(rec, 24, get64(ctx, 56));
-    put64(rec, 32, get64(ctx, 64) + 5);
+    put64(rec, 32, 200);
     put64(ctx, 48, mb);
     put64(ctx, 56, ml);
     put64(ctx, 64, mv);
@@ -762,6 +774,7 @@ fn parse_stmt(ctx: i64) -> i64 {
             advance(ctx);
             advance(ctx);
             parse_expr(ctx, 1);
+            emit_bounds(ctx, get32(get64(ctx, 192), slot * 4));
             emit_array_addr(ctx, get32(get64(ctx, 184), slot * 4));
             expect(ctx, 24);
             expect(ctx, 16);
@@ -860,15 +873,21 @@ fn sec(ctx: i64, id: i64, p: i64, n: i64) -> i64 {
 }
 
 fn append_body(cs: i64, pos: i64, bp: i64, blen: i64, nlocals: i64) -> i64 {
-    let body = alloc(blen + 16);
+    let body = alloc(blen + 32);
     put8(body, 0, 1);
-    put8(body, 1, nlocals);
-    put8(body, 2, 0x7E);
-    let i = 0;
-    while (i < blen) { put8(body, 3 + i, get8(bp, i)); i = i + 1; }
-    put8(body, 3 + blen, 0x0B);
-    let j = 4 + blen;
     let tmp = alloc(16);
+    let tc = alloc(1024);
+    put64(tc, 48, tmp);
+    put64(tc, 56, 0);
+    emit_uleb(tc, nlocals);
+    let nl = get64(tc, 56);
+    let i = 0;
+    while (i < nl) { put8(body, 1 + i, get8(tmp, i)); i = i + 1; }
+    put8(body, 1 + nl, 0x7E);
+    i = 0;
+    while (i < blen) { put8(body, 2 + nl + i, get8(bp, i)); i = i + 1; }
+    put8(body, 2 + nl + blen, 0x0B);
+    let j = 3 + nl + blen;
     let x = j;
     let m = 0;
     let done = 0;
@@ -881,17 +900,16 @@ fn append_body(cs: i64, pos: i64, bp: i64, blen: i64, nlocals: i64) -> i64 {
     }
     i = 0;
     while (i < m) { put8(cs, pos + i, get8(tmp, i)); i = i + 1; }
-    pos = pos + m;
     i = 0;
-    while (i < j) { put8(cs, pos + i, get8(body, i)); i = i + 1; }
-    return pos + j;
+    while (i < j) { put8(cs, pos + m + i, get8(body, i)); i = i + 1; }
+    return pos + m + j;
 }
 
 fn write_wasm(ctx: i64) -> i64 {
     let b = get64(ctx, 48);
     let nb = get64(ctx, 56);
     let nv = get64(ctx, 64);
-    let nlocals = nv + 5;
+    let nlocals = 200;
     let nf = get64(ctx, 216);
     let outp = alloc(200000 + nb + nf * 200000);
     let octx = alloc(1024);

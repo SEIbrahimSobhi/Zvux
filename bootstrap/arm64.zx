@@ -389,6 +389,7 @@ fn resolve_patches(ctx: i64) -> i64 {
         if (kind == 13) { word = 0x5400000A + imm19; }
         if (kind == 14) { word = 0x5400000B + imm19; }
         if (kind == 6) { word = 0x94000000 + imm26; }
+        if (kind == 11) { word = 0x5400000B + imm19; }
         put32(get64(ctx, 48), off, word);
         i = i + 1;
     }
@@ -399,6 +400,17 @@ fn emit_bl(ctx: i64, label: i64) -> i64 {
     let off = get64(ctx, 56);
     emit32(ctx, 0);
     add_patch(ctx, 6, off, label);
+    return 0;
+}
+
+fn emit_bounds(ctx: i64, cnt: i64) -> i64 {
+    let lab = get64(ctx, 220);
+    emit32(ctx, ins_movz(1, cnt));
+    emit32(ctx, ins_cmp(0, 1));
+    emit_bcond(ctx, 10, lab);
+    emit32(ctx, ins_movz(1, 0));
+    emit32(ctx, ins_cmp(0, 1));
+    emit_bcond(ctx, 11, lab);
     return 0;
 }
 
@@ -537,6 +549,7 @@ fn parse_primary(ctx: i64) -> i64 {
         if (tok(ctx, get64(ctx, 16), 0) == 23) {
             advance(ctx);
             parse_expr(ctx, 1);
+            emit_bounds(ctx, get32(get64(ctx, 200), slot * 4));
             expect(ctx, 24);
             emit32(ctx, ins_addr(0, 0, 0));
             emit32(ctx, ins_addr(0, 0, 0));
@@ -778,7 +791,10 @@ fn parse_stmt(ctx: i64) -> i64 {
         if (tok(ctx, i + 1, 0) == 23) {
             advance(ctx);
             advance(ctx);
+            let aslot = findvar(ctx, name);
+            if (aslot == 0 - 1) { die("unknown variable"); }
             parse_expr(ctx, 1);
+            emit_bounds(ctx, get32(get64(ctx, 200), aslot * 4));
             emit32(ctx, ins_strx(0, 31, 2048));
             expect(ctx, 24);
             expect(ctx, 16);
@@ -983,6 +999,7 @@ fn main() -> i64 {
     put64(ctx, 200, alloc(4096));
     put64(ctx, 208, alloc(65536));
     put64(ctx, 216, 0);
+    put64(ctx, 220, new_label(ctx));
 
     let fd = open(infile, 0, 0);
     if (fd < 0) { die("cannot open input"); }
@@ -1006,6 +1023,10 @@ fn main() -> i64 {
         else { parse_stmt(ctx); }
     }
     emit32(ctx, ins_movz(0, 0));
+    emit32(ctx, ins_movz(8, 93));
+    emit32(ctx, 0xD4000001);
+    set_label(ctx, get64(ctx, 220));
+    emit32(ctx, ins_movz(0, 1));
     emit32(ctx, ins_movz(8, 93));
     emit32(ctx, 0xD4000001);
     resolve_patches(ctx);
