@@ -3,3 +3,4 @@
 import "math.zx"
 import "str.zx"
 import "io.zx"
+import "array.zx"

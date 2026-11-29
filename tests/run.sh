@@ -149,6 +149,7 @@ expect_pe() {
 expect_pe m5_pe
 
 expect_ok_bundled m9_stdlib $'9\n3\n7\n10\n6\n1024\n1\n0\n5\n1\n0\n-1\n1\n121\nfrom stdlib' 0
+expect_ok_bundled m9_stdlib_array $'22\n9\n2\n1\n0\n4\n7\n4\n4\n5\n5' 0
 expect_pe m7_bounds_array
 expect_error m5_error_pe_syscall 'syscall stdlib is Linux-only' pe
 

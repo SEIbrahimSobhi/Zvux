@@ -18,7 +18,7 @@
 > M7.4: hex/binary literals وتشخيص رقمي أدق → `passed=40 failed=0`.
 > M7.5: توسيع سقف الدوال والمحليات في الـ self-host → `passed=44 failed=0`.
 > M8: مقاييس أداء قابلة للتكرار + إصلاح regression في فحص الحدود → `passed=45 failed=0`.
-> M9.1: مكتبة قياسية نقية بـ Zvux + أداة `import` → `passed=46 failed=0`.
+> M9.1: مكتبة قياسية نقية بـ Zvux + أداة `import` → `passed=47 failed=0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -1126,7 +1126,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=46 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=47 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1168,7 +1168,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=46 failed=0
+make clean && make && make test          # passed=47 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1280,7 +1280,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=46 failed=0  (من ضمنها m7_match و m7_error_match)
+# passed=47 failed=0  (من ضمنها m7_match و m7_error_match)
 make inspect-m6
 # self-host fixed point zvux2 == zvux3 لسه شغال
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1370,7 +1370,7 @@ index out of bounds
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=46 failed=0
+# passed=47 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1437,7 +1437,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=46 failed=0
+# passed=47 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1488,7 +1488,7 @@ python3 tests/check_pe.py build/m5_pe.exe
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=46 failed=0
+# passed=47 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1563,7 +1563,7 @@ ARM)، هيطبع تحذير إن الأرقام داخلها overhead من `qem
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=46 failed=0
+# passed=47 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1618,7 +1618,7 @@ import "stdlib/std.zx"
 | `stdlib/math.zx` | `abs_i64`, `min_i64`, `max_i64`, `clamp_i64`, `gcd_i64`, `pow_i64`, `is_prime_i64` |
 | `stdlib/str.zx` | `cstrlen`, `str_eq`, `str_cmp`, `str_at` (نصوص NUL-terminated عبر `get8`) |
 | `stdlib/io.zx` | `fd_puts(fd, s)`, `print_str(s)` (فوق syscall `write`) |
-| `stdlib/std.zx` | مستورد جامع للثلاثة |
+| `stdlib/array.zx` | `arr_sum`, `arr_max`, `arr_min`, `arr_contains`, `arr_fill`, `arr_reverse`, `arr_copy` |
 
 مفيش C، مفيش libc، مفيش runtime، والدوال كلها مترجمة لنفس x86-64
 اللي بيطلّعه `zvux0`. المكتبات قابلة للقراءة والتعديل كأي ملف `.zx`.
@@ -1651,7 +1651,7 @@ bash tools/zxbundle.sh demo.zx -o build/demo.bundled.zx
 
 ```bash
 make clean && make && make test
-# passed=46 failed=0
+# passed=47 failed=0
 make bundle
 make inspect-m6
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1663,4 +1663,5 @@ python3 tests/check_pe.py build/m5_pe.exe
   ولا داخل المترجم الذاتي. يعني لازم تجمّع الملف قبل الترجمة.
 - معاملات الدوال في Zvux لسه بتُخزَّن كـ `i64`، فمفيش دوال مكتبة بتاخد
   مصفوفة/شريحة كمعامل مباشر؛ دوال النصوص بتاخد عنوان النص كـ `i64`.
+- `stdlib/array.zx` بياخد `&a` وطول صريح؛ الفحص هنا على مسؤولية المستدعي لأنه بيستخدم `get64/put64` المباشرين.
 - `stdlib/io.zx` يعتمد على `write` (Linux builtin) فمش متاح في هدف PE.

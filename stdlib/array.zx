@@ -1,0 +1,89 @@
+// Zvux stdlib: helpers for arrays and slices passed as raw data pointers.
+// `&a` yields the base address of an array's inline data block, so pass it
+// together with an explicit length: arr_sum(&a, len(a)).
+// These helpers use get64/put64; bounds are the caller's responsibility.
+
+fn arr_sum(p: i64, n: i64) -> i64 {
+    let s = 0
+    let i = 0
+    while (i < n) {
+        s = s + get64(p, i * 8)
+        i = i + 1
+    }
+    return s
+}
+
+fn arr_max(p: i64, n: i64) -> i64 {
+    if (n <= 0) {
+        return 0
+    }
+    let best = get64(p, 0)
+    let i = 1
+    while (i < n) {
+        let v = get64(p, i * 8)
+        if (v > best) {
+            best = v
+        }
+        i = i + 1
+    }
+    return best
+}
+
+fn arr_min(p: i64, n: i64) -> i64 {
+    if (n <= 0) {
+        return 0
+    }
+    let best = get64(p, 0)
+    let i = 1
+    while (i < n) {
+        let v = get64(p, i * 8)
+        if (v < best) {
+            best = v
+        }
+        i = i + 1
+    }
+    return best
+}
+
+fn arr_contains(p: i64, n: i64, x: i64) -> i64 {
+    let i = 0
+    while (i < n) {
+        if (get64(p, i * 8) == x) {
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+fn arr_fill(p: i64, n: i64, v: i64) -> i64 {
+    let i = 0
+    while (i < n) {
+        put64(p, i * 8, v)
+        i = i + 1
+    }
+    return n
+}
+
+fn arr_reverse(p: i64, n: i64) -> i64 {
+    let i = 0
+    let j = n - 1
+    while (i < j) {
+        let a = get64(p, i * 8)
+        let b = get64(p, j * 8)
+        put64(p, i * 8, b)
+        put64(p, j * 8, a)
+        i = i + 1
+        j = j - 1
+    }
+    return n
+}
+
+fn arr_copy(dst: i64, src: i64, n: i64) -> i64 {
+    let i = 0
+    while (i < n) {
+        put64(dst, i * 8, get64(src, i * 8))
+        i = i + 1
+    }
+    return n
+}

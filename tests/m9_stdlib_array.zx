@@ -1,0 +1,16 @@
+// M9.1b: array helpers over raw pointers from the pure-Zvux stdlib.
+import "../stdlib/array.zx"
+
+let a = [4, 9, 2, 7]
+print(arr_sum(&a, len(a)))
+print(arr_max(&a, len(a)))
+print(arr_min(&a, len(a)))
+print(arr_contains(&a, len(a), 9))
+print(arr_contains(&a, len(a), 100))
+print(arr_reverse(&a, len(a)))
+print(a[0])
+print(a[3])
+print(arr_fill(&a, len(a), 5))
+print(a[1])
+print(a[2])
+exit(0)

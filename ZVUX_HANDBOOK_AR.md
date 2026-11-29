@@ -33,7 +33,7 @@
 | M7.4 | hex/binary literals وتشخيص رقمي أدق | 40 اختبار |
 | M7.5 | توسيع سقف الدوال والمحليات | 44 اختبار |
 | M8 | مقاييس أداء قابلة للتكرار | 45 اختبار |
-| M9.1 | مكتبة قياسية Zvux + أداة import | 46 اختبار |
+| M9.1 | مكتبة قياسية Zvux + أداة import + مساعدات مصفوفات | 47 اختبار |
 
 M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. M7.1 وM7.2 وM7.3 وM7.4 وM7.5 اكتملوا كمان: short-circuit و`match` مع deep copy وفحص حدود وقت التشغيل وhex/binary literals وتوسيع سقف المترجم الذاتي. يعني M7 اكتمل، وM8 كمان اتنفّذ (مقاييس أداء)، واللي ورانا M9.
 
@@ -78,10 +78,10 @@ make test
 
 ```
 ----
-passed=46 failed=0
+passed=47 failed=0
 ```
 
-لو شفت `passed=46 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=47 failed=0` يبقى كل حاجة تمام.
 
 ---
 
@@ -483,7 +483,7 @@ python3 tests/check_pe.py build/m5_pe.exe
 
 1. ثبّت `git nasm binutils xxd` (وزود `qemu-user-static` لو ARM).
 2. `git clone https://github.com/SEIbrahimSobhi/Zvux.git && cd Zvux`.
-3. `make clean && make && make test` → لازم `passed=46 failed=0`.
+3. `make clean && make && make test` → لازم `passed=47 failed=0`.
 4. جرّب `./build/zvux0 tests/m1_arith.zx -o m1 && ./m1`.
 5. جرّب `./build/zvux0 tests/m5_fileio.zx -o m5io && ./m5io`.
 6. جرّب الميزات الجديدة:
@@ -554,7 +554,7 @@ Entry stub بيتولّد تلقائياً ويحفظ `argc`/`argv` في الإ�
 
 ```bash
 cd Zvux
-make clean && make && make test        # passed=46 failed=0
+make clean && make && make test        # passed=47 failed=0
 
 # ثلاثة أجيال من المترجم
 make build/zvux1                      # zvux0 يترجم compiler.zx
@@ -595,7 +595,7 @@ make inspect-m6                       # readelf + نفس فحص PE بتاع M5
 ### 13.7 الخلاصة النهائية للتسليم
 
 1. `git clone https://github.com/SEIbrahimSobhi/Zvux.git`
-2. `cd Zvux && make clean && make && make test` → `passed=46 failed=0`
+2. `cd Zvux && make clean && make && make test` → `passed=47 failed=0`
 3. `make build/zvux2` ثم `cmp -s build/zvux2 build/zvux3` بعد توليع zvux3 → fixed point.
 4. `readelf -d build/zvux1` و`readelf -d build/zvux2` → `There is no dynamic section in this file.`
 5. افحص PE بـ `python3 tests/check_pe.py build/m5_pe.exe`.
@@ -630,7 +630,7 @@ make test 2>&1 | tail -12
 
 ```text
 ----
-passed=46 failed=0
+passed=47 failed=0
 ```
 
 ### 14.2 عزل اختبار PE باليد
@@ -796,7 +796,7 @@ rcx = 0x404563  →  قفزة/work queue قيمة الـ syscall رجّعها ف
 ### 16.2 التحقق اللي اتعمل
 
 ```bash
-make clean && make && make test        # passed=46 failed=0
+make clean && make && make test        # passed=47 failed=0
 ```
 
 وعملنا محاكاة لتخريب `rcx` زي اللي بيحصل على CPU حقيقي:
@@ -831,7 +831,7 @@ make clean && make && make test
 ```text
 PASS m5_pe -> PE32+ headers, imports, Win64 calls and -t/-o order verified
 ----
-passed=46 failed=0
+passed=47 failed=0
 ```
 
 ---
@@ -1060,7 +1060,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=46 failed=0
+# passed=47 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1069,7 +1069,7 @@ readelf -d build/zvux2
 # There is no dynamic section in this file.
 ```
 
-لو `make test` طلع `passed=46 failed=0` يبقى M7.1 لحد M7.5 تمام، والـ self-host
+لو `make test` طلع `passed=47 failed=0` يبقى M7.1 لحد M7.5 تمام، والـ self-host
 والـ PE لسه زي ما كانوا.
 
 
@@ -1203,7 +1203,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=46 failed=0
+# passed=47 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1288,7 +1288,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=46 failed=0
+# passed=47 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1363,7 +1363,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=46 failed=0
+# passed=47 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1440,14 +1440,14 @@ make bench N=5
 2. `.idx_push` بيقرأ نوع العنصر من `r11` بدل ما يقرأ من `rbx`.
 3. الاختبار `tests/m7_bounds_assign.zx` اتضاف وبيتأكد إن النتيجة `3`.
 
-الاختبار الكامل بقى `passed=46 failed=0` والـ self-host لسه fixed point.
+الاختبار الكامل بقى `passed=47 failed=0` والـ self-host لسه fixed point.
 
 ### 22.5 التحقق
 
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=46 failed=0
+# passed=47 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1520,6 +1520,7 @@ import "stdlib/std.zx"
 | `stdlib/math.zx` | `abs_i64`, `min_i64`, `max_i64`, `clamp_i64`, `gcd_i64`, `pow_i64`, `is_prime_i64` | حسابات صحيحة |
 | `stdlib/str.zx` | `cstrlen`, `str_eq`, `str_cmp`, `str_at` | نصوص تنتهي بـ NUL |
 | `stdlib/io.zx` | `fd_puts`, `print_str` | كتابة على fd باستخدام `write` |
+| `stdlib/array.zx` | `arr_sum`, `arr_max`, `arr_min`, `arr_contains`, `arr_fill`, `arr_reverse`, `arr_copy` | مصفوفات عبر `&a` |
 | `stdlib/std.zx` | مستورد جامع | كل اللي فوق في سطر واحد |
 
 الملفات كلها مكتوبة بـ Zvux فقط — تقدر تفتحها وتعدّلها وتضيف دوالك.
@@ -1551,7 +1552,7 @@ done
 
 `tests/m9_stdlib.zx` بيمتحن كل الدوال دي، واتضاف `expect_ok_bundled` في
 `tests/run.sh` عشان يجمّع الملف أولاً وبعدين يترجمه ويشغّله.
-النتيجة الكاملة بقت `passed=46 failed=0`.
+النتيجة الكاملة بقت `passed=47 failed=0`.
 
 ### 24.6 حدود صادقة (مهم)
 
@@ -1559,6 +1560,8 @@ done
   في `zxbundle.sh`. يعني لازم تجمّع الملف قبل الترجمة.
 - معاملات الدوال بتتخزن كـ `i64`، فدوال المصفوفات/الشرائح كمعاملات لسه
   مش مدعومة. دوال النصوص بتاخد عنوان النص (int) وتقرأه بـ `get8`.
+- `stdlib/array.zx` بياخد `&a` وطول صريح؛ فحص الحدود هنا على مسؤوليتك لأنه بيكتب
+  بـ `get64/put64` مباشرة.
 - `stdlib/io.zx` خاص بـ Linux؛ لو جمّعت ملف بيستخدمه وهو هدف PE هتطلع
   رسالة `syscall stdlib is Linux-only`.
 
