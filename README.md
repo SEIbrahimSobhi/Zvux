@@ -1,4 +1,4 @@
-# Zvux — v1.0 (M1–M6) + M7.1/M7.2/M7.3: من assembly نقي إلى مترجم يترجم نفسه #
+# Zvux — v1.0 (M1–M6) + M7.1–M7.5: من assembly نقي إلى مترجم يترجم نفسه #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
@@ -14,8 +14,9 @@
 > بوابة M6 اكتملت: `passed=29 failed=0` وفيها نقطة ثبات (fixed point) `zvux2 == zvux3`.
 > M7.1: short-circuit لـ `&&`/`||` → `passed=30 failed=0`.
 > M7.2: `match` على `Result[T, E]` + deep copy للـ payload → `passed=32 failed=0`.
-> M7.3: فحص حدود المصفوفات/الشرائح وقت التشغيل → `passed=40 failed=0`.
+> M7.3: فحص حدود المصفوفات/الشرائح وقت التشغيل → `passed=37 failed=0`.
 > M7.4: hex/binary literals وتشخيص رقمي أدق → `passed=40 failed=0`.
+> M7.5: توسيع سقف الدوال والمحليات في الـ self-host → `passed=44 failed=0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -179,7 +180,7 @@ b8 3c 00 00 00    mov eax, 60        ; sys_exit
 ```asm
 55                push rbp
 48 89 e5          mov rbp, rsp
-48 81 ec 00 01 00 00   sub rsp, 0x100   ; 256 بايت = 32 متغير محلي
+48 81 ec 00 02 00 00   sub rsp, 0x200   ; 512 بايت = 64 متغير محلي
 ...               المتغيرات عند [rbp-8]، [rbp-16]، ...
 c9                leave
 c3                ret
@@ -187,7 +188,7 @@ c3                ret
 
 في M1 كانت المساحة 32 بايت فقط (`48 83 ec 20`). في M2 احتجنا 0x100 لأن كل دالة
 تخزّن معاملاتها الستة في `[rbp-8] .. [rbp-48]`، زيادة على المتغيرات المحلية داخل جسم الدالة.
-الحد الأقصى الآن 32 متغيراً لكل إطار. عند الدخول `rsp % 16 == 8`؛ بعد `push rbp`
+الحد الأقصى الآن 64 متغيراً لكل إطار (من M7.5). عند الدخول `rsp % 16 == 8`؛ بعد `push rbp`
 يصبح `0`، وطرح 0x100 (مضاعف 16) يحافظ على المحاذاة.
 
 ### مثال مُفكَّك فعلياً
@@ -670,7 +671,7 @@ exit(0)
 ### 14.3 أين تُخزَّن الأشياء؟
 
 - **المتغيرات العددية والقيم المركّبة الصغيرة** تسكن إطار `main` في `[rbp-8]`، `[rbp-16]`، …
-  الحد الأقصى 32 خانة (slot) من 8 بايت = 256 بايت. `sub rsp,0x100` يكفيها.
+  الحد الأقصى 64 خانة (slot) من 8 بايت = 512 بايت. `sub rsp,0x200` يكفيها (من M7.5).
 - **المصفوفة** تخزَّن "inline": عناصرها متجاورة في الخانات، وعنصر `a[i]` يُقرأ بـ
   `shl i,3` ثم `mov eax,[base + i*8]`. لا يوجد مؤشر إضافي ولا `malloc`.
 - **الشريحة** تخزَّن واصفاً من خانة مؤشر + خانة طول:
@@ -1123,7 +1124,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=40 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=44 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1165,7 +1166,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=40 failed=0
+make clean && make && make test          # passed=44 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1277,7 +1278,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=40 failed=0  (من ضمنها m7_match و m7_error_match)
+# passed=44 failed=0  (من ضمنها m7_match و m7_error_match)
 make inspect-m6
 # self-host fixed point zvux2 == zvux3 لسه شغال
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1292,9 +1293,7 @@ fixed point قايم. الـ `match` دلوقتي جزء من **Stage-0** بس؛
 
 ### 18.6 اللي لسه داخل M7
 
-1. M7.5: توسيع سقف دوال/محليات المترجم الذاتي.
-
-يعني M7.1 وM7.2 وM7.3 وM7.4 بس اللي اتعملوا، مش كل M7.
+يعني M7.1 حتى M7.5 اتنفّذوا: **M7 اكتمل**. اللي بعده M8 (قياس الأداء) وM9 (أهداف معمارية إضافية).
 
 
 ---
@@ -1369,7 +1368,7 @@ index out of bounds
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=40 failed=0
+# passed=44 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1436,9 +1435,70 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=40 failed=0
+# passed=44 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
 # PE32+ structure OK
 ```
+
+
+---
+
+## 21) Milestone 7.5: توسيع سقف الدوال والمحليات (M7 اكتمل)
+
+### 21.1 ليه؟
+
+`bootstrap/compiler.zx` كان عنده **47 دالة**، والسقف كان 48 — يعني كان فاضية
+دالة واحدة بس. ولكل إطار كان فيه 32 خانة محلية بس. ده كان بيخلي أي توسيع
+للمترجم الذاتي صعب جداً.
+
+### 21.2 اللي اتغيّر
+
+| الحد | قبل | بعد |
+|---|---|---|
+| دوال المستخدم | 48 | 112 |
+| الخانات المحلية لكل إطار | 32 | 64 |
+| حجم إطار `main` | `0x100` | `0x200` |
+| حجم إطار كل دالة | `0x100` | `0x200` |
+| جدول الـ labels | 64 | 128 (`16..127` للدوال) |
+
+التغيير في `bootstrap/stage0.asm` فقط:
+
+- `G_LABELS` اتنقل لمساحة أوسع في `ARENA_GLOBALS` عشان يتسع 128 label.
+- `register_functions` بيسمح بـ 112 دالة، ورسالة جديدة واضحة:
+  `too many functions (limit: 112)`.
+- `alloc_slot` و`alloc_slots` بيسمحوا بـ 64 خانة، والرسالة بقت
+  `too many variables (limit: 64)`.
+- الإطارين (main والدوال) بقوا `sub rsp,0x200`، والـ PE زود 8 بايت كمان
+  عشان يفضل محاذي 16 بايت زي ما كان.
+
+### 21.3 الاختبارات
+
+- `m7_manyfunc`: 60 دالة + استدعاء `f0()` و`f59()` → `0` و`59`.
+- `m7_manylocals`: 40 متغير محلي + طباعة أولهم وآخرهم → `0` و`39`.
+- `m7_error_funcs`: 120 دالة → رسالة سقف الدوال.
+- `m7_error_locals`: 70 متغير → رسالة سقف المحليات.
+- اختبار `self-host` لسه بيتأكد إن `zvux2 == zvux3`.
+
+### 21.4 التحقق
+
+```bash
+cd Zvux
+make clean && make && make test
+# passed=44 failed=0
+make inspect-m6
+# self-host fixed point zvux2 == zvux3
+python3 tests/check_pe.py build/m5_pe.exe
+# PE32+ structure OK
+readelf -d build/zvux2
+# There is no dynamic section in this file.
+```
+
+### 21.5 الحالة الحالية بصدق
+
+- **M1–M6**: مكتملين ومُثبتين (v1.0.0 عند `5a72c08`).
+- **M7**: M7.1 short-circuit، M7.2 `match` + deep copy، M7.3 فحص حدود,
+  M7.4 hex/binary، M7.5 توسيع السقف — **كلهم تمّوا وتأكدوا**.
+- **لسه**: M8 (benchmarks/قياس الأداء على جهازك) وM9 (أهداف معمارية زي AArch64/Mach-O).
+- التشغيل الفعلي على Windows لسه خطوة بتاعتك؛ الهيكل اتتحقق منه بـ `check_pe.py`.

@@ -1,6 +1,6 @@
-# دليل Zvux العربي — النسخة التعليمية الموحّدة (M1–M6 + M7.1/M7.2/M7.3/M7.4)
+# دليل Zvux العربي — النسخة التعليمية الموحّدة (M1–M6 + M7.1–M7.5)
 
-> هذا الملف هو "الكراسة" اللي طلبتها. اتحدّث بعد M7.4 وبقى فيه كل حاجة من أول سطر كود لحظة التشغيل على جهازك.
+> هذا الملف هو "الكراسة" اللي طلبتها. اتحدّث بعد M7.5 وبقى فيه كل حاجة من أول سطر كود لحظة التشغيل على جهازك.
 > كل الكلام هنا بالعربي وبتفصيل، ومكتوب عشان تفتحه وتطبّق منه خطوة بخطوة على جهازك.
 
 ---
@@ -31,8 +31,9 @@
 | M7.2 | `match` على `Result[T, E]` + deep copy | 32 اختبار |
 | M7.3 | فحص حدود المصفوفات/الشرائح وقت التشغيل | 37 اختبار |
 | M7.4 | hex/binary literals وتشخيص رقمي أدق | 40 اختبار |
+| M7.5 | توسيع سقف الدوال والمحليات | 44 اختبار |
 
-M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. M7.1 وM7.2 وM7.3 وM7.4 اكتملوا كمان: short-circuit و`match` مع deep copy وفحص حدود وقت التشغيل وhex/binary literals. اللي ورانا بعد كده توسيع سقف المترجم الذاتي.
+M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. M7.1 وM7.2 وM7.3 وM7.4 وM7.5 اكتملوا كمان: short-circuit و`match` مع deep copy وفحص حدود وقت التشغيل وhex/binary literals وتوسيع سقف المترجم الذاتي. يعني M7 اكتمل، واللي ورانا بعد كده M8 وM9.
 
 ---
 
@@ -75,10 +76,10 @@ make test
 
 ```
 ----
-passed=40 failed=0
+passed=44 failed=0
 ```
 
-لو شفت `passed=40 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=44 failed=0` يبقى كل حاجة تمام.
 
 ---
 
@@ -476,7 +477,7 @@ python3 tests/check_pe.py build/m5_pe.exe
 
 1. ثبّت `git nasm binutils xxd` (وزود `qemu-user-static` لو ARM).
 2. `git clone https://github.com/SEIbrahimSobhi/Zvux.git && cd Zvux`.
-3. `make clean && make && make test` → لازم `passed=40 failed=0`.
+3. `make clean && make && make test` → لازم `passed=44 failed=0`.
 4. جرّب `./build/zvux0 tests/m1_arith.zx -o m1 && ./m1`.
 5. جرّب `./build/zvux0 tests/m5_fileio.zx -o m5io && ./m5io`.
 6. جرّب `./build/zvux0 tests/m5_pe.zx -o m5.exe -t pe` ثم `python3 tests/check_pe.py m5.exe`.
@@ -541,7 +542,7 @@ Entry stub بيتولّد تلقائياً ويحفظ `argc`/`argv` في الإ�
 
 ```bash
 cd Zvux
-make clean && make && make test        # passed=40 failed=0
+make clean && make && make test        # passed=44 failed=0
 
 # ثلاثة أجيال من المترجم
 make build/zvux1                      # zvux0 يترجم compiler.zx
@@ -574,7 +575,7 @@ make inspect-m6                       # readelf + نفس فحص PE بتاع M5
 ### 13.6 حدود صادقة بعد M6
 
 - الـ self-hosting مقتصر على "Zvux Core" (الجمل المنتهية بـ `;`)؛ Stage-0 لسه أوسع وأقوى.
-- عدد دوال `compiler.zx` قريب من سقف Stage-0 (48 دالة)، ولكل دالة 32 خانة محلية كحد أقصى.
+- من M7.5 سقف Stage-0 بقى 112 دالة و64 خانة محلية لكل إطار (و`compiler.zx` عنده 47 دالة).
 - الـ PE الناتج من Stage-0 اتّفحص هيكلياً؛ التشغيل الفعلي على Windows لسه خطوة بتاعتك.
 - مفيش `match`، مفيش deep copy للـ Result، مفيش hex literals، مفيش runtime bounds check.
 - مفيش TODO أو stub: كل روتين في الملفين بينفّذ شغل حقيقي.
@@ -582,7 +583,7 @@ make inspect-m6                       # readelf + نفس فحص PE بتاع M5
 ### 13.7 الخلاصة النهائية للتسليم
 
 1. `git clone https://github.com/SEIbrahimSobhi/Zvux.git`
-2. `cd Zvux && make clean && make && make test` → `passed=40 failed=0`
+2. `cd Zvux && make clean && make && make test` → `passed=44 failed=0`
 3. `make build/zvux2` ثم `cmp -s build/zvux2 build/zvux3` بعد توليع zvux3 → fixed point.
 4. `readelf -d build/zvux1` و`readelf -d build/zvux2` → `There is no dynamic section in this file.`
 5. افحص PE بـ `python3 tests/check_pe.py build/m5_pe.exe`.
@@ -617,7 +618,7 @@ make test 2>&1 | tail -12
 
 ```text
 ----
-passed=40 failed=0
+passed=44 failed=0
 ```
 
 ### 14.2 عزل اختبار PE باليد
@@ -783,7 +784,7 @@ rcx = 0x404563  →  قفزة/work queue قيمة الـ syscall رجّعها ف
 ### 16.2 التحقق اللي اتعمل
 
 ```bash
-make clean && make && make test        # passed=40 failed=0
+make clean && make && make test        # passed=44 failed=0
 ```
 
 وعملنا محاكاة لتخريب `rcx` زي اللي بيحصل على CPU حقيقي:
@@ -818,7 +819,7 @@ make clean && make && make test
 ```text
 PASS m5_pe -> PE32+ headers, imports, Win64 calls and -t/-o order verified
 ----
-passed=40 failed=0
+passed=44 failed=0
 ```
 
 ---
@@ -916,9 +917,7 @@ python3 tests/check_pe.py build/m5_pe.exe
 
 M7.2 اتعمل واتشرح بالتفصيل في القسم 18. اللي لسه:
 
-1. M7.5: توسيع سقف دوال/محليات المترجم الذاتي.
-
-يعني M7.1 وM7.2 وM7.3 وM7.4 بس اللي اتعملوا، مش كل M7.
+يعني M7.1 لحد M7.5 اتعملوا: **M7 اكتمل**. اللي بعده M8 (قياس الأداء) وM9 (أهداف معمارية إضافية).
 
 
 ---
@@ -1049,7 +1048,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=40 failed=0
+# passed=44 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1058,7 +1057,7 @@ readelf -d build/zvux2
 # There is no dynamic section in this file.
 ```
 
-لو `make test` طلع `passed=40 failed=0` يبقى M7.1 وM7.2 وM7.3 وM7.4 تمام، والـ self-host
+لو `make test` طلع `passed=44 failed=0` يبقى M7.1 لحد M7.5 تمام، والـ self-host
 والـ PE لسه زي ما كانوا.
 
 
@@ -1192,7 +1191,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=40 failed=0
+# passed=44 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1277,9 +1276,94 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=40 failed=0
+# passed=44 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
 # PE32+ structure OK
 ```
+
+
+---
+
+## 21) M7.5: توسيع سقف الدوال والمحليات ✅ (M7 اكتمل)
+
+### 21.1 المشكلة
+
+الـ `bootstrap/compiler.zx` كان فيه **47 دالة** والسقف 48 — يعني فاضية دالة
+واحدة بس. وكل إطار كان سماحته 32 متغير محلي. أي إضافة للمترجم الذاتي كانت
+هتقف فوراً برسالة `too many functions` أو `too many variables`.
+
+### 21.2 الأرقام الجديدة
+
+| الحد | قبل | بعد |
+|---|---|---|
+| دوال المستخدم | 48 | 112 |
+| المحليات لكل إطار | 32 | 64 |
+| `sub rsp` في `main` | `0x100` | `0x200` |
+| `sub rsp` في كل دالة | `0x100` | `0x200` |
+| جدول الـ labels | 64 | 128 |
+
+اللي اتغير في `bootstrap/stage0.asm`:
+
+1. `G_LABELS` اتنقل لمنطقة أوسع في `ARENA_GLOBALS` (من 64 لـ 128 label).
+   الدوال بتاخد Labels من `16` لـ `127`.
+2. `register_functions` بيقبل 112 دالة، ولو زادت بيقول:
+   `too many functions (limit: 112)`.
+3. `alloc_slot` و`alloc_slots` بيقبلوا 64 خانة، ولو زادت بيقولوا:
+   `too many variables (limit: 64)`.
+4. الإطارين بقوا `sub rsp,0x200` = 512 بايت = 64 خانة × 8 بايت.
+   في PE اضفنا 8 بايت زيادة (`0x208`) عشان تفضل المحاذاة 16 بايت زي ما كانت.
+
+### 21.3 الاختبارات
+
+```zvux
+// م7_مني فانكشن: 60 دالة
+fn f0() -> i64 { return 0 }
+...
+fn f59() -> i64 { return 59 }
+print(f0())
+print(f59())
+exit(0)
+```
+
+المتوقع: `0` ثم `59`. وده بيأكد إننا عدّينا سقف الـ 48 القديم.
+
+```zvux
+// m7_manylocals: 40 متغير
+let v0 = 0
+...
+let v39 = 39
+print(v0)
+print(v39)
+exit(0)
+```
+
+المتوقع: `0` ثم `39` — يعني عدّينا سقف الـ 32 القديم.
+
+ولو زادت عن الحد بنجيب رسالة واضحة:
+
+- `m7_error_funcs` (120 دالة) → `too many functions (limit: 112)`
+- `m7_error_locals` (70 متغير) → `too many variables (limit: 64)`
+
+### 21.4 التحقق
+
+```bash
+cd Zvux
+make clean && make && make test
+# passed=44 failed=0
+make inspect-m6
+# self-host fixed point zvux2 == zvux3
+python3 tests/check_pe.py build/m5_pe.exe
+# PE32+ structure OK: build/m5_pe.exe bytes: 2560
+readelf -d build/zvux2
+# There is no dynamic section in this file.
+```
+
+### 21.5 الحالة بصدق
+
+- **M1–M6**: تمّوا، وv1.0.0 معلّم عند `5a72c08`.
+- **M7**: M7.1 short-circuit، M7.2 match + deep copy، M7.3 فحص حدود،
+  M7.4 hex/binary، M7.5 توسيع السقف — **M7 كامل**.
+- **M8/M9**: لسه (قياس الأداء على جهازك، ثم أهداف معمارية إضافية).
+- التشغيل على Windows لسه خطوة بتاعتك؛ الـ PE اتتحقق هيكلياً بـ `check_pe.py`.

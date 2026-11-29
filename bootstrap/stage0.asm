@@ -105,7 +105,7 @@ phdr2:
 %define G_FD           G_BASE+104
 %define G_TMP          G_BASE+112
 %define G_FUNC_COUNT   G_BASE+120
-%define G_LABELS       G_BASE+128       ; 64 labels * 8 bytes
+%define G_LABELS       G_BASE+1024      ; M7.5: 128 labels * 8 bytes (16..127 for fn)
 %define G_LAST_PATCH   G_BASE+640
 %define G_IN_FUNC      G_BASE+648
 %define G_PATCH_A      G_BASE+656
@@ -526,7 +526,7 @@ stage0_main:
     call emit_pe_entry
 .entry_done:
 
-    ; main prologue: push rbp / mov rbp,rsp / sub rsp (32 locals)
+    ; main prologue: push rbp / mov rbp,rsp / sub rsp (64 locals)
     mov rax, LBL_MAIN
     call set_label
     EB 0x55
@@ -536,10 +536,10 @@ stage0_main:
     EB 0x48
     EB 0x81
     EB 0xEC
-    mov eax, 0x100
+    mov eax, 0x200
     cmp qword [r15+G_TARGET], TARGET_PE
     jne .prologue_ok
-    mov eax, 0x108                      ; keep Win64 calls 16-byte aligned
+    mov eax, 0x208                      ; keep Win64 calls 16-byte aligned
 .prologue_ok:
     E4 eax
 
@@ -1665,8 +1665,8 @@ register_functions:
     jmp .find_body
 .found:
     mov r10, [r15+G_FUNC_COUNT]
-    cmp r10, 48                         ; labels 16..63 are free for functions
-    jge .bad
+    cmp r10, 112                        ; labels 16..127 are free for functions
+    jge .too_many_fn
     lea r11, [r15+ARENA_FUNCS]
     mov r12, r10
     shl r12, 5
@@ -1688,6 +1688,10 @@ register_functions:
 .bad:
     mov rbx, msg_badfn
     mov r12, msg_badfn.len
+    call fatal
+.too_many_fn:
+    mov rbx, msg_too_many_fn
+    mov r12, msg_too_many_fn.len
     call fatal
 
 ; ---- struct table: first pass over `struct Name { field: type, ... }` ------
@@ -1852,7 +1856,7 @@ emit_functions:
     mov qword [r15+G_SYM_COUNT], 0
     mov qword [r15+G_SLOT_COUNT], 0
     mov qword [r15+G_IN_FUNC], 1
-    ; prologue: push rbp / mov rbp,rsp / sub rsp,0x100 (32 locals)
+    ; prologue: push rbp / mov rbp,rsp / sub rsp,0x200 (64 locals)
     EB 0x55
     EB 0x48
     EB 0x89
@@ -1860,7 +1864,7 @@ emit_functions:
     EB 0x48
     EB 0x81
     EB 0xEC
-    E4 0x100
+    E4 0x200
     ; spill the six possible argument registers into local slots
     mov r8, [rbp+24]                    ; first parameter token index
     mov [r15+G_PARAM_IDX], r8
@@ -4037,7 +4041,7 @@ parse_primary:
 
 alloc_slot:                             ; -> rax = next 8-byte stack displacement
     mov rax, [r15+G_SLOT_COUNT]
-    cmp rax, 32
+    cmp rax, 64
     jge .too_many
     inc rax
     inc qword [r15+G_SLOT_COUNT]
@@ -4053,7 +4057,7 @@ alloc_slots:                            ; rax=count -> rax = base displacement
     mov rcx, rax
     mov r8, [r15+G_SLOT_COUNT]
     add r8, rcx
-    cmp r8, 32
+    cmp r8, 64
     jg .too_many
     mov [r15+G_SLOT_COUNT], r8
     neg r8
@@ -5469,8 +5473,10 @@ msg_expected:   db "unexpected token"
 .len           equ $ - msg_expected
 msg_unknown_var: db "unknown variable"
 .len           equ $ - msg_unknown_var
-msg_too_many:   db "too many variables (limit: 32)"
+msg_too_many:   db "too many variables (limit: 64)"
 .len           equ $ - msg_too_many
+msg_too_many_fn: db "too many functions (limit: 112)"
+.len             equ $ - msg_too_many_fn
 msg_target:     db "unknown target (use elf or pe)"
 .len           equ $ - msg_target
 msg_pe_syscall: db "syscall stdlib is Linux-only; rebuild with -t elf"
