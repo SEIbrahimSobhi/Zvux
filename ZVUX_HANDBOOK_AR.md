@@ -481,10 +481,15 @@ python3 tests/check_pe.py build/m5_pe.exe
 3. `make clean && make && make test` → لازم `passed=45 failed=0`.
 4. جرّب `./build/zvux0 tests/m1_arith.zx -o m1 && ./m1`.
 5. جرّب `./build/zvux0 tests/m5_fileio.zx -o m5io && ./m5io`.
-6. جرّب `./build/zvux0 tests/m5_pe.zx -o m5.exe -t pe` ثم `python3 tests/check_pe.py m5.exe`.
-7. انقل `m5.exe` لجهاز Windows وشغّله؛ المتوقع `zvux-pe / 7 / 9`.
-8. جرّب الـ self-hosting: `make build/zvux2` ثم `./build/zvux2 tests/m6_smoke.zx -o smoke && ./smoke` → المخرجات `123` وكود الخروج `7`.
-9. لو حصل أي fail، ابعتلي سطر الأمر ورسالة الخطأ كما هي.
+6. جرّب الميزات الجديدة:
+   - `./build/zvux0 tests/m7_match.zx -o mt && ./mt` → `9 / 5 / 11 / 7`.
+   - `./build/zvux0 tests/m7_bounds_array.zx -o ba && ./ba` → `10 / 30 / index out of bounds` وكود الخروج `3`.
+   - `./build/zvux0 tests/m7_literals.zx -o lit && ./lit` → `16 / 255 / 42 / 10 / 255 / 255`.
+7. جرّب `./build/zvux0 tests/m5_pe.zx -o m5.exe -t pe` ثم `python3 tests/check_pe.py m5.exe`.
+8. انقل `m5.exe` لجهاز Windows وشغّله؛ المتوقع `zvux-pe / 7 / 9`.
+9. جرّب الـ self-hosting: `make build/zvux2` ثم `./build/zvux2 tests/m6_smoke.zx -o smoke && ./smoke` → المخرجات `123` وكود الخروج `7`.
+10. قيس الأداء على جهازك: `make bench N=5` (هنا في الـ sandbox الأرقام بـ qemu ومش ممثّلة).
+11. لو حصل أي fail، ابعتلي سطر الأمر ورسالة الخطأ كما هي.
 
 دلوقتي عندك ملف واحد فيه كل حاجة من أول سطر كود لحظة التشغيل على جهازك، بما فيها الـ self-hosting (القسم 13).
 
