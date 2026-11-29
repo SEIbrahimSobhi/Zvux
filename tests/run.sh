@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (M1-M12: x86-64, PE, self-host, AArch64 target).
+# ZVUX acceptance tests (M1-M13: x86-64, PE, self-host, AArch64, WASM).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -316,6 +316,32 @@ expect_aarch64() {
 
 expect_aarch64 m11_arm64 $'42\n245\n5\n0\n-28\n1\n0\n1\n1\n2\n0\n1\n2\n21\n5\n5\n10\n8'
 expect_aarch64 m12_arm64_data $'sum=60\nlen=3\n40\nsci: مرحبا'
+
+expect_wasm() {
+    local log="build/m13_wasm.log" bin="build/m13_wasm.wasm"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux0 bootstrap/wasm.zx -o build/zvux-wasm >"$log" 2>&1; then
+        echo "FAIL wasm: cannot build zvux-wasm"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-wasm tests/m13_wasm.zx -o "$bin" >>"$log" 2>&1; then
+        echo "FAIL wasm: cannot compile test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_wasm.sh "$bin" >>"$log" 2>&1; then
+        echo "PASS m13_wasm (wasm32 + WASI imports, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m13_wasm: bad module structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
+}
+
+expect_wasm
 
 echo "----"
 echo "passed=$pass failed=$fail"

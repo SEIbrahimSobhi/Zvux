@@ -1,0 +1,28 @@
+// M13: WebAssembly target -- pure-Zvux compiler, wasm32 + WASI fd_write.
+print(-42)
+let a = 7
+let b = 35
+if (a > b) {
+    print(1)
+} else {
+    print(2)
+}
+let i = 0
+while (i < 3) {
+    print(i)
+    i = i + 1
+}
+print((1 + 2) * (3 + 4))
+print(1 + 2 * 3 - 4 / 2)
+print(a + b)
+print(a * b)
+print(b / a)
+print(b % a)
+print(a - b)
+print(a == 7)
+print(a != 7)
+print(a < b)
+print(b >= a)
+let متغير = 8
+print(متغير)
+exit(0)

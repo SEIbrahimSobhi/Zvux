@@ -1,0 +1,811 @@
+// Zvux WebAssembly backend (M13) -- pure Zvux, no external tools.
+// Emits a wasm32 MVP module with WASI fd_write/proc_exit imports; the
+// generated .wasm needs no libc, no runtime and no JavaScript glue.
+// Supported subset: let, assignment, print(int), exit(int), if/else, while,
+// + - * / %, == != < <= > >=, parentheses, unary -, UTF-8 identifiers.
+
+fn die(msg: i64) -> i64 {
+    write(2, msg, strlen(msg));
+    write(2, "\n", 1);
+    exit(1);
+    return 0;
+}
+
+fn strlen(p: i64) -> i64 {
+    let n = 0;
+    while (get8(p, n) != 0) { n = n + 1; }
+    return n;
+}
+
+fn streq(a: i64, b: i64) -> i64 {
+    let i = 0;
+    while (1 == 1) {
+        let x = get8(a, i);
+        let y = get8(b, i);
+        if (x != y) { return 0; }
+        if (x == 0) { return 1; }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn hash_str(p: i64) -> i64 {
+    let h = 2166136261;
+    let i = 0;
+    let c = get8(p, i);
+    while (c != 0) {
+        h = h * 16777619 + c;
+        i = i + 1;
+        c = get8(p, i);
+    }
+    return h;
+}
+
+fn is_ws(c: i64) -> i64 {
+    if (c == 32) { return 1; }
+    if (c == 10) { return 1; }
+    if (c == 13) { return 1; }
+    if (c == 9) { return 1; }
+    return 0;
+}
+
+fn is_digit(c: i64) -> i64 {
+    if (c < 48) { return 0; }
+    if (c > 57) { return 0; }
+    return 1;
+}
+
+fn is_ident_part(c: i64) -> i64 {
+    if (c >= 128) { return 1; }
+    if (c >= 97) { if (c <= 122) { return 1; } }
+    if (c >= 65) { if (c <= 90) { return 1; } }
+    if (c == 95) { return 1; }
+    if (is_digit(c) == 1) { return 1; }
+    return 0;
+}
+
+// --- token store -----------------------------------------------------------
+
+fn tok(ctx: i64, i: i64, f: i64) -> i64 {
+    return get32(get64(ctx, 8), i * 16 + f * 4);
+}
+
+fn add_token2(ctx: i64, k: i64, v: i64, line: i64, aux: i64) -> i64 {
+    let i = get64(ctx, 0);
+    let p = get64(ctx, 8);
+    put32(p, i * 16, k);
+    put32(p, i * 16 + 4, v);
+    put32(p, i * 16 + 8, line);
+    put32(p, i * 16 + 12, aux);
+    put64(ctx, 0, i + 1);
+    return 0;
+}
+
+fn add_token(ctx: i64, k: i64, v: i64, line: i64) -> i64 {
+    return add_token2(ctx, k, v, line, 0);
+}
+
+fn advance(ctx: i64) -> i64 {
+    put64(ctx, 16, get64(ctx, 16) + 1);
+    return 0;
+}
+
+fn expect(ctx: i64, k: i64) -> i64 {
+    let i = get64(ctx, 16);
+    if (tok(ctx, i, 0) != k) { die("unexpected token"); }
+    advance(ctx);
+    return 0;
+}
+
+// --- lexer -----------------------------------------------------------------
+
+fn lex(ctx: i64) -> i64 {
+    let s = get64(ctx, 24);
+    let n = get64(ctx, 32);
+    let i = 0;
+    let line = 1;
+    while (i < n) {
+        let c = get8(s, i);
+        if (c == 10) { line = line + 1; }
+        if (is_ws(c) == 1) {
+            // automatic semicolon insertion (same rule as the main compiler)
+            if (c == 10) {
+                let cnt = get64(ctx, 0);
+                if (cnt > 0) {
+                    let pk = tok(ctx, cnt - 1, 0);
+                    let semi = 0;
+                    if (pk == 1) { semi = 1; }
+                    if (pk == 2) { semi = 1; }
+                    if (pk == 5) { semi = 1; }
+                    if (pk == 7) { semi = 1; }
+                    if (pk == 24) { semi = 1; }
+                    if (pk == 3) { semi = 1; }
+                    if (pk == 8) { semi = 0; }
+                    if (semi == 1) { add_token(ctx, 8, 0, line - 1); }
+                }
+            }
+            i = i + 1;
+        } else {
+            let comment = 0;
+            if (c == 47) {
+                if (get8(s, i + 1) == 47) { comment = 1; }
+            }
+            if (comment == 1) {
+                let done = 0;
+                while (done == 0) {
+                    if (i >= n) { done = 1; } else {
+                        if (get8(s, i) == 10) { done = 1; } else { i = i + 1; }
+                    }
+                }
+            } else {
+              if (c == 34) {
+                let dp = get64(ctx, 152);
+                let dn = get64(ctx, 160);
+                let start = dn;
+                i = i + 1;
+                let done = 0;
+                while (done == 0) {
+                  if (i >= n) { done = 1; } else {
+                    let d = get8(s, i);
+                    if (d == 34) { i = i + 1; done = 1; } else {
+                      if (d == 92) {
+                        let e = get8(s, i + 1);
+                        if (e == 110) { d = 10; }
+                        if (e == 116) { d = 9; }
+                        if (e == 48) { d = 0; }
+                        i = i + 2;
+                      } else { i = i + 1; }
+                      put8(dp, dn, d);
+                      dn = dn + 1;
+                    }
+                  }
+                }
+                put8(dp, dn, 0);
+                dn = dn + 1;
+                put64(ctx, 160, dn);
+                add_token2(ctx, 3, start, line, dn - start - 1);
+              } else {
+                if (is_digit(c) == 1) {
+                    let v = 0;
+                    let done = 0;
+                    while (done == 0) {
+                        if (i >= n) { done = 1; } else {
+                            if (is_digit(get8(s, i)) == 1) {
+                                v = v * 10 + get8(s, i) - 48;
+                                i = i + 1;
+                            } else { done = 1; }
+                        }
+                    }
+                    add_token(ctx, 1, v, line);
+                } else {
+                    if (is_ident_part(c) == 1) {
+                        let sp = get64(ctx, 144);
+                        let j = 0;
+                        let done = 0;
+                        while (done == 0) {
+                            if (i >= n) { done = 1; } else {
+                                if (is_ident_part(get8(s, i)) == 1) {
+                                    put8(sp, j, get8(s, i));
+                                    j = j + 1;
+                                    i = i + 1;
+                                } else { done = 1; }
+                            }
+                        }
+                        put8(sp, j, 0);
+                        let h = hash_str(sp);
+                        let k = 2;
+                        if (h == 3099409270) { k = 100; }
+                        if (h == 757932436) { k = 101; }
+                        if (h == 1455732899) { k = 102; }
+                        if (h == 2054634878) { k = 104; }
+                        if (h == 2561084262) { k = 105; }
+                        if (h == 3881817832) { k = 106; }
+                        if (h == 3099409264) { k = 107; }
+                        add_token(ctx, k, h, line);
+                    } else {
+                        let k = 0;
+                        let two = 0;
+                        if (c == 40) { k = 4; }
+                        if (c == 41) { k = 5; }
+                        if (c == 123) { k = 6; }
+                        if (c == 125) { k = 7; }
+                        if (c == 59) { k = 8; }
+                        if (c == 44) { k = 9; }
+                        if (c == 91) { k = 23; }
+                        if (c == 93) { k = 24; }
+                        if (c == 43) { k = 11; }
+                        if (c == 45) { k = 12; }
+                        if (c == 42) { k = 13; }
+                        if (c == 47) { k = 14; }
+                        if (c == 37) { k = 15; }
+                        if (c == 61) {
+                            k = 16;
+                            if (get8(s, i + 1) == 61) { k = 17; two = 1; }
+                        }
+                        if (c == 33) {
+                            k = 0;
+                            if (get8(s, i + 1) == 61) { k = 18; two = 1; }
+                        }
+                        if (c == 60) {
+                            k = 19;
+                            if (get8(s, i + 1) == 61) { k = 20; two = 1; }
+                        }
+                        if (c == 62) {
+                            k = 21;
+                            if (get8(s, i + 1) == 61) { k = 22; two = 1; }
+                        }
+                        if (k == 0) { die("unknown character"); }
+                        add_token(ctx, k, 0, line);
+                        i = i + 1 + two;
+                    }
+                  }
+                }
+            }
+        }
+    }
+    add_token(ctx, 0, 0, line);
+    return 0;
+}
+
+
+// --- LEB128 and opcode emitters --------------------------------------------
+
+fn emit8(ctx: i64, b: i64) -> i64 {
+    let p = get64(ctx, 48);
+    let n = get64(ctx, 56);
+    put8(p, n, b & 255);
+    put64(ctx, 56, n + 1);
+    return 0;
+}
+
+fn emit_uleb(ctx: i64, v: i64) -> i64 {
+    let x = v;
+    let done = 0;
+    while (done == 0) {
+        let b = x & 127;
+        x = x >> 7;
+        if (x == 0) {
+            emit8(ctx, b);
+            done = 1;
+        } else {
+            emit8(ctx, b + 128);
+        }
+    }
+    return 0;
+}
+
+fn emit_sleb(ctx: i64, v: i64) -> i64 {
+    let x = v;
+    let done = 0;
+    while (done == 0) {
+        let b = x & 127;
+        x = x >> 7;
+        if (x == 0) {
+            if ((b & 64) == 0) { emit8(ctx, b); done = 1; }
+        }
+        if (x == 0 - 1) {
+            if ((b & 64) != 0) { emit8(ctx, b); done = 1; }
+        }
+        if (done == 0) { emit8(ctx, b + 128); }
+    }
+    return 0;
+}
+
+fn emit_op(ctx: i64, op: i64) -> i64 { return emit8(ctx, op); }
+fn emit_i64(ctx: i64, v: i64) -> i64 {
+    emit_op(ctx, 0x42);
+    return emit_sleb(ctx, v);
+}
+fn emit_i32(ctx: i64, v: i64) -> i64 {
+    emit_op(ctx, 0x41);
+    return emit_sleb(ctx, v);
+}
+fn emit_store8(ctx: i64) -> i64 {
+    emit8(ctx, 0x3A);
+    emit8(ctx, 0);
+    return emit8(ctx, 0);
+}
+fn emit_store32(ctx: i64) -> i64 {
+    emit8(ctx, 0x36);
+    emit8(ctx, 2);
+    return emit8(ctx, 0);
+}
+fn emit_local(ctx: i64, op: i64, idx: i64) -> i64 {
+    emit_op(ctx, op);
+    return emit_uleb(ctx, idx);
+}
+
+// --- variables -------------------------------------------------------------
+
+fn findvar(ctx: i64, name: i64) -> i64 {
+    let i = get64(ctx, 64);
+    let p = get64(ctx, 72);
+    while (i > 0) {
+        i = i - 1;
+        if (get32(p, i * 4) == name) { return i; }
+    }
+    return 0 - 1;
+}
+
+fn newvar(ctx: i64, name: i64) -> i64 {
+    let i = get64(ctx, 64);
+    put32(get64(ctx, 72), i * 4, name);
+    put64(ctx, 64, i + 1);
+    return i;
+}
+
+// --- print / exit using WASI ------------------------------------------------
+
+fn emit_print(ctx: i64) -> i64 {
+    let v0 = get64(ctx, 64);
+    let u = v0 + 1;
+    let s = v0 + 2;
+    let pv = v0 + 3;
+    let nv = v0 + 4;
+
+    emit_local(ctx, 0x21, v0);
+    emit_local(ctx, 0x20, v0);
+    emit_i64(ctx, 0);
+    emit_op(ctx, 0x53);                 // i64.lt_s -> sign as i32
+    emit_op(ctx, 0x04); emit8(ctx, 0x7F);
+    emit_i32(ctx, 1);
+    emit_op(ctx, 0x05);
+    emit_i32(ctx, 0);
+    emit_op(ctx, 0x0B);
+    emit_op(ctx, 0xAD);                 // i64.extend_i32_u
+    emit_local(ctx, 0x21, s);
+
+    emit_local(ctx, 0x20, s);
+    emit_op(ctx, 0xA7);
+    emit_op(ctx, 0x04); emit8(ctx, 0x7E);
+    emit_i64(ctx, 0);
+    emit_local(ctx, 0x20, v0);
+    emit_op(ctx, 0x7D);                 // i64.sub
+    emit_op(ctx, 0x05);
+    emit_local(ctx, 0x20, v0);
+    emit_op(ctx, 0x0B);
+    emit_local(ctx, 0x21, u);
+
+    emit_i64(ctx, 1056);
+    emit_local(ctx, 0x21, pv);
+    emit_i64(ctx, 0);
+    emit_local(ctx, 0x21, nv);
+
+    emit_local(ctx, 0x20, u);
+    emit_op(ctx, 0x50);
+    emit_op(ctx, 0x04); emit8(ctx, 0x40);
+    emit_local(ctx, 0x20, pv);
+    emit_i64(ctx, 1);
+    emit_op(ctx, 0x7D);
+    emit_local(ctx, 0x21, pv);
+    emit_local(ctx, 0x20, pv);
+    emit_op(ctx, 0xA7);
+    emit_i32(ctx, 48);
+    emit_store8(ctx);
+    emit_local(ctx, 0x20, nv);
+    emit_i64(ctx, 1);
+    emit_op(ctx, 0x7C);
+    emit_local(ctx, 0x21, nv);
+    emit_op(ctx, 0x0B);
+
+    emit_op(ctx, 0x02); emit8(ctx, 0x40);
+    emit_op(ctx, 0x03); emit8(ctx, 0x40);
+    emit_local(ctx, 0x20, u);
+    emit_op(ctx, 0x50);                 // i64.eqz
+    emit_op(ctx, 0x0D); emit8(ctx, 1);  // br_if 1 -> leave block
+    emit_local(ctx, 0x20, pv);
+    emit_i64(ctx, 1);
+    emit_op(ctx, 0x7D);
+    emit_local(ctx, 0x21, pv);
+    emit_local(ctx, 0x20, pv);
+    emit_op(ctx, 0xA7);                 // i32.wrap_i64 -> address
+    emit_local(ctx, 0x20, u);
+    emit_i64(ctx, 10);
+    emit_op(ctx, 0x82);                 // i64.rem_u
+    emit_op(ctx, 0xA7);
+    emit_i32(ctx, 48);
+    emit_op(ctx, 0x6A);                 // i32.add
+    emit_store8(ctx);                 // i32.store8
+    emit_local(ctx, 0x20, u);
+    emit_i64(ctx, 10);
+    emit_op(ctx, 0x80);                 // i64.div_u
+    emit_local(ctx, 0x21, u);
+    emit_local(ctx, 0x20, nv);
+    emit_i64(ctx, 1);
+    emit_op(ctx, 0x7C);
+    emit_local(ctx, 0x21, nv);
+    emit_op(ctx, 0x0C); emit8(ctx, 0);  // br 0 -> loop
+    emit_op(ctx, 0x0B);                 // end loop
+    emit_op(ctx, 0x0B);                 // end block
+
+    emit_local(ctx, 0x20, s);
+    emit_op(ctx, 0xA7);
+    emit_op(ctx, 0x04); emit8(ctx, 0x40);
+    emit_local(ctx, 0x20, pv);
+    emit_i64(ctx, 1);
+    emit_op(ctx, 0x7D);
+    emit_local(ctx, 0x21, pv);
+    emit_local(ctx, 0x20, pv);
+    emit_op(ctx, 0xA7);
+    emit_i32(ctx, 45);
+    emit_store8(ctx);
+    emit_local(ctx, 0x20, nv);
+    emit_i64(ctx, 1);
+    emit_op(ctx, 0x7C);
+    emit_local(ctx, 0x21, nv);
+    emit_op(ctx, 0x0B);
+
+    emit_local(ctx, 0x20, pv);
+    emit_local(ctx, 0x20, nv);
+    emit_op(ctx, 0x7C);
+    emit_op(ctx, 0xA7);
+    emit_i32(ctx, 10);
+    emit_store8(ctx);
+
+    emit_i32(ctx, 0);
+    emit_local(ctx, 0x20, pv);
+    emit_op(ctx, 0xA7);
+    emit_store32(ctx);                 // i32.store iovec ptr
+    emit_i32(ctx, 4);
+    emit_local(ctx, 0x20, nv);
+    emit_i64(ctx, 1);
+    emit_op(ctx, 0x7C);
+    emit_op(ctx, 0xA7);
+    emit_store32(ctx);                 // i32.store iovec len
+    emit_i32(ctx, 1);
+    emit_i32(ctx, 0);
+    emit_i32(ctx, 1);
+    emit_i32(ctx, 8);
+    emit_op(ctx, 0x10); emit_uleb(ctx, 0); // call fd_write
+    emit_op(ctx, 0x1A);                 // drop
+    return 0;
+}
+
+// --- parser ----------------------------------------------------------------
+
+fn parse_primary(ctx: i64) -> i64 {
+    let i = get64(ctx, 16);
+    let k = tok(ctx, i, 0);
+    if (k == 1) {
+        emit_i64(ctx, tok(ctx, i, 1));
+        advance(ctx);
+        return 0;
+    }
+    if (k == 2) {
+        let slot = findvar(ctx, tok(ctx, i, 1));
+        if (slot == 0 - 1) { die("unknown variable"); }
+        emit_local(ctx, 0x20, slot);
+        advance(ctx);
+        return 0;
+    }
+    if (k == 4) {
+        advance(ctx);
+        parse_expr(ctx, 1);
+        expect(ctx, 5);
+        return 0;
+    }
+    if (k == 12) {
+        advance(ctx);
+        emit_i64(ctx, 0);
+        parse_expr(ctx, 7);
+        emit_op(ctx, 0x7D);
+        return 0;
+    }
+    die("expected expression");
+    return 0;
+}
+
+fn precedence(k: i64) -> i64 {
+    if (k == 17) { return 2; }
+    if (k == 18) { return 2; }
+    if (k == 19) { return 3; }
+    if (k == 20) { return 3; }
+    if (k == 21) { return 3; }
+    if (k == 22) { return 3; }
+    if (k == 11) { return 4; }
+    if (k == 12) { return 4; }
+    if (k == 13) { return 5; }
+    if (k == 14) { return 5; }
+    if (k == 15) { return 5; }
+    return 0;
+}
+
+fn parse_expr(ctx: i64, minprec: i64) -> i64 {
+    parse_primary(ctx);
+    let done = 0;
+    while (done == 0) {
+        let k = tok(ctx, get64(ctx, 16), 0);
+        let p = precedence(k);
+        if (p < minprec) { done = 1; } else {
+            advance(ctx);
+            parse_expr(ctx, p + 1);
+            if (k == 11) { emit_op(ctx, 0x7C); }
+            if (k == 12) { emit_op(ctx, 0x7D); }
+            if (k == 13) { emit_op(ctx, 0x7E); }
+            if (k == 14) { emit_op(ctx, 0x7F); }
+            if (k == 15) { emit_op(ctx, 0x81); }
+            if (k == 17) { emit_op(ctx, 0x51); }
+            if (k == 18) { emit_op(ctx, 0x52); }
+            if (k == 19) { emit_op(ctx, 0x53); }
+            if (k == 20) { emit_op(ctx, 0x57); }
+            if (k == 21) { emit_op(ctx, 0x55); }
+            if (k == 22) { emit_op(ctx, 0x59); }
+            if (k >= 17) {
+                if (k <= 22) { emit_op(ctx, 0xAD); } // bool -> i64
+            }
+        }
+    }
+    return 0;
+}
+
+fn emit_cond_i32(ctx: i64) -> i64 {
+    parse_expr(ctx, 1);
+    emit_op(ctx, 0xA7);                 // i32.wrap_i64
+    return 0;
+}
+
+fn parse_block(ctx: i64) -> i64 {
+    expect(ctx, 6);
+    while (tok(ctx, get64(ctx, 16), 0) != 7) {
+        if (tok(ctx, get64(ctx, 16), 0) == 0) { die("expected }"); }
+        parse_stmt(ctx);
+    }
+    expect(ctx, 7);
+    return 0;
+}
+
+fn parse_stmt(ctx: i64) -> i64 {
+    let i = get64(ctx, 16);
+    let k = tok(ctx, i, 0);
+    if (k == 8) { advance(ctx); return 0; }
+    if (k == 100) {
+        let name = tok(ctx, i + 1, 1);
+        advance(ctx);
+        advance(ctx);
+        expect(ctx, 16);
+        parse_expr(ctx, 1);
+        expect(ctx, 8);
+        let slot = newvar(ctx, name);
+        emit_local(ctx, 0x21, slot);
+        return 0;
+    }
+    if (k == 2) {
+        if (tok(ctx, i + 1, 0) == 16) {
+            let slot = findvar(ctx, tok(ctx, i, 1));
+            if (slot == 0 - 1) { die("unknown variable"); }
+            advance(ctx);
+            advance(ctx);
+            parse_expr(ctx, 1);
+            expect(ctx, 8);
+            emit_local(ctx, 0x21, slot);
+            return 0;
+        }
+    }
+    if (k == 101) {
+        advance(ctx);
+        expect(ctx, 4);
+        parse_expr(ctx, 1);
+        expect(ctx, 5);
+        expect(ctx, 8);
+        emit_print(ctx);
+        return 0;
+    }
+    if (k == 102) {
+        advance(ctx);
+        expect(ctx, 4);
+        parse_expr(ctx, 1);
+        expect(ctx, 5);
+        expect(ctx, 8);
+        emit_op(ctx, 0xA7);
+        emit_op(ctx, 0x10); emit_uleb(ctx, 1); // proc_exit
+        emit_op(ctx, 0x0F);                   // return
+        return 0;
+    }
+    if (k == 104) {
+        advance(ctx);
+        expect(ctx, 4);
+        emit_cond_i32(ctx);
+        expect(ctx, 5);
+        emit_op(ctx, 0x04); emit8(ctx, 0x40);
+        parse_block(ctx);
+        if (tok(ctx, get64(ctx, 16), 0) == 105) {
+            advance(ctx);
+            emit_op(ctx, 0x05);
+            parse_block(ctx);
+        }
+        emit_op(ctx, 0x0B);
+        return 0;
+    }
+    if (k == 106) {
+        advance(ctx);
+        expect(ctx, 4);
+        emit_op(ctx, 0x02); emit8(ctx, 0x40);
+        emit_op(ctx, 0x03); emit8(ctx, 0x40);
+        emit_cond_i32(ctx);
+        expect(ctx, 5);
+        emit_op(ctx, 0x45);                 // i32.eqz
+        emit_op(ctx, 0x0D); emit8(ctx, 1);  // br_if 1 -> exit block
+        parse_block(ctx);
+        emit_op(ctx, 0x0C); emit8(ctx, 0);  // br 0 -> repeat
+        emit_op(ctx, 0x0B);
+        emit_op(ctx, 0x0B);
+        return 0;
+    }
+    die("unexpected statement");
+    return 0;
+}
+
+// --- wasm module writer -----------------------------------------------------
+
+fn put_str(ctx: i64, text: i64) -> i64 {
+    let i = 0;
+    let c = get8(text, i);
+    while (c != 0) {
+        emit8(ctx, c);
+        i = i + 1;
+        c = get8(text, i);
+    }
+    return 0;
+}
+
+fn sec(ctx: i64, id: i64, p: i64, n: i64) -> i64 {
+    emit8(ctx, id);
+    emit_uleb(ctx, n);
+    let i = 0;
+    while (i < n) {
+        emit8(ctx, get8(p, i));
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn write_wasm(ctx: i64) -> i64 {
+    let b = get64(ctx, 48);
+    let nb = get64(ctx, 56);
+    let nv = get64(ctx, 64);
+    let nlocals = nv + 5;
+    let outp = alloc(200000 + nb);
+    let octx = alloc(1024);
+    put64(octx, 48, outp);
+    put64(octx, 56, 0);
+
+    emit8(octx, 0); emit8(octx, 97); emit8(octx, 115); emit8(octx, 109);
+    emit8(octx, 1); emit8(octx, 0); emit8(octx, 0); emit8(octx, 0);
+
+    // type section
+    let t = alloc(64);
+    put8(t, 0, 3);
+    put8(t, 1, 0x60); put8(t, 2, 4);
+    put8(t, 3, 0x7F); put8(t, 4, 0x7F); put8(t, 5, 0x7F); put8(t, 6, 0x7F);
+    put8(t, 7, 1); put8(t, 8, 0x7F);
+    put8(t, 9, 0x60); put8(t, 10, 1); put8(t, 11, 0x7F); put8(t, 12, 0);
+    put8(t, 13, 0x60); put8(t, 14, 0); put8(t, 15, 0);
+    sec(octx, 1, t, 16);
+
+    // import section
+    let m = alloc(256);
+    let k = 0;
+    k = 0;
+    put8(m, k, 2); k = k + 1;
+    put8(m, k, 22); k = k + 1;
+    let i = 0;
+    let c = get8("wasi_snapshot_preview1", i);
+    while (c != 0) { put8(m, k, c); k = k + 1; i = i + 1; c = get8("wasi_snapshot_preview1", i); }
+    put8(m, k, 8); k = k + 1;
+    i = 0; c = get8("fd_write", i);
+    while (c != 0) { put8(m, k, c); k = k + 1; i = i + 1; c = get8("fd_write", i); }
+    put8(m, k, 0); k = k + 1; put8(m, k, 0); k = k + 1;
+    put8(m, k, 22); k = k + 1;
+    i = 0; c = get8("wasi_snapshot_preview1", i);
+    while (c != 0) { put8(m, k, c); k = k + 1; i = i + 1; c = get8("wasi_snapshot_preview1", i); }
+    put8(m, k, 9); k = k + 1;
+    i = 0; c = get8("proc_exit", i);
+    while (c != 0) { put8(m, k, c); k = k + 1; i = i + 1; c = get8("proc_exit", i); }
+    put8(m, k, 0); k = k + 1; put8(m, k, 1); k = k + 1;
+    sec(octx, 2, m, k);
+
+    // function section
+    let f = alloc(8);
+    put8(f, 0, 1); put8(f, 1, 2);
+    sec(octx, 3, f, 2);
+
+    // memory section
+    let mm = alloc(8);
+    put8(mm, 0, 1); put8(mm, 1, 0); put8(mm, 2, 1);
+    sec(octx, 5, mm, 3);
+
+    // export section
+    let e = alloc(64);
+    k = 0;
+    put8(e, k, 2); k = k + 1;
+    put8(e, k, 6); k = k + 1;
+    i = 0; c = get8("memory", i);
+    while (c != 0) { put8(e, k, c); k = k + 1; i = i + 1; c = get8("memory", i); }
+    put8(e, k, 2); k = k + 1; put8(e, k, 0); k = k + 1;
+    put8(e, k, 6); k = k + 1;
+    i = 0; c = get8("_start", i);
+    while (c != 0) { put8(e, k, c); k = k + 1; i = i + 1; c = get8("_start", i); }
+    put8(e, k, 0); k = k + 1; put8(e, k, 2); k = k + 1;
+    sec(octx, 7, e, k);
+
+    // code section body: local decls + emitted ops + end
+    let body = alloc(nb + 8);
+    let j = 0;
+    put8(body, j, 1); j = j + 1;
+    put8(body, j, nlocals); j = j + 1;
+    put8(body, j, 0x7E); j = j + 1;
+    i = 0;
+    while (i < nb) { put8(body, j, get8(b, i)); j = j + 1; i = i + 1; }
+    put8(body, j, 0x0B); j = j + 1;
+    let cs = alloc(nb + 16);
+    put8(cs, 0, 1);
+    let tmp = alloc(16);
+    // manually write uleb of body size into a small buffer
+    let x = j;
+    let m2 = 0;
+    let done = 0;
+    while (done == 0) {
+        let bb = x & 127;
+        x = x >> 7;
+        if (x == 0) { put8(tmp, m2, bb); done = 1; }
+        else { put8(tmp, m2, bb + 128); }
+        m2 = m2 + 1;
+    }
+    i = 0;
+    while (i < m2) { put8(cs, 1 + i, get8(tmp, i)); i = i + 1; }
+    i = 0;
+    while (i < j) { put8(cs, 1 + m2 + i, get8(body, i)); i = i + 1; }
+    sec(octx, 10, cs, 1 + m2 + j);
+
+    let fd = open(get64(ctx, 80), 0x241, 0x1ED);
+    if (fd < 0) { die("cannot open output"); }
+    write(fd, outp, get64(octx, 56));
+    close(fd);
+    return 0;
+}
+
+fn main() -> i64 {
+    let out = "a.wasm";
+    let infile = 0;
+    let i = 1;
+    while (i < argc()) {
+        let a = argv(i);
+        if (streq(a, "-o")) {
+            i = i + 1;
+            out = argv(i);
+        } else {
+            infile = a;
+        }
+        i = i + 1;
+    }
+    if (infile == 0) { die("usage: zvux-wasm input.zx [-o output.wasm]"); }
+
+    let ctx = alloc(1024);
+    put64(ctx, 0, 0);
+    put64(ctx, 8, alloc(1600000));
+    put64(ctx, 16, 0);
+    put64(ctx, 40, alloc(65536));
+    put64(ctx, 144, alloc(65536));
+    put64(ctx, 152, alloc(65536));
+    put64(ctx, 160, 0);
+    put64(ctx, 48, alloc(1000000));
+    put64(ctx, 56, 0);
+    put64(ctx, 64, 0);
+    put64(ctx, 72, alloc(4096));
+    put64(ctx, 80, out);
+
+    let fd = open(infile, 0, 0);
+    if (fd < 0) { die("cannot open input"); }
+    let src = alloc(200000);
+    let n = read(fd, src, 200000);
+    close(fd);
+    put64(ctx, 24, src);
+    put64(ctx, 32, n);
+    lex(ctx);
+    while (tok(ctx, get64(ctx, 16), 0) != 0) { parse_stmt(ctx); }
+    write_wasm(ctx);
+    exit(0);
+    return 0;
+}
+
+main();

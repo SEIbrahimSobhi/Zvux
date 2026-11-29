@@ -11,9 +11,9 @@ endif
 
 N ?= 3
 
-.PHONY: all test test-a64 bench bundle inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 inspect-m6 clean
+.PHONY: all test test-a64 test-wasm bench bundle inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 inspect-m6 clean
 
-all: build/zvux0 build/zvux-arm64
+all: build/zvux0 build/zvux-arm64 build/zvux-wasm
 
 build/zvux0: bootstrap/stage0.asm
 	mkdir -p build
@@ -39,6 +39,17 @@ build/m12_arm64_data.a64: build/zvux-arm64 tests/m12_arm64_data.zx
 test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64
 	qemu-aarch64-static build/m11_arm64.a64
 	qemu-aarch64-static build/m12_arm64_data.a64
+
+build/zvux-wasm: bootstrap/wasm.zx build/zvux0
+	mkdir -p build
+	$(RUN) ./build/zvux0 bootstrap/wasm.zx -o build/zvux-wasm
+	chmod +x build/zvux-wasm
+
+build/m13_wasm.wasm: build/zvux-wasm tests/m13_wasm.zx
+	$(RUN) ./build/zvux-wasm tests/m13_wasm.zx -o build/m13_wasm.wasm
+
+test-wasm: build/m13_wasm.wasm
+	bash tests/check_wasm.sh build/m13_wasm.wasm
 
 bench: build/zvux0
 	bash tests/bench.sh $(N)
