@@ -17,10 +17,10 @@ Zvux لغة برمجة صغيرة سريعة، هدفها إن البرنامج 
 |---|---|---|
 | Linux x86-64 | ELF64 بـ syscalls مباشرة | كامل |
 | Windows x86-64 | PE32+ يستورد KERNEL32.DLL | هيكلياً (التشغيل لسه محتاج تجربة منك على Windows) |
-| Linux AArch64 | ELF64 بتعليمات ARMv8 مكتوبة بالإيد | نواة + نصوص + مصفوفات |
+| Linux AArch64 | ELF64 بتعليمات ARMv8 مكتوبة بالإيد | نواة + نصوص + مصفوفات + دوال |
 | Web | wasm32 + WASI | نواة + نصوص + مصفوفات + دوال |
 
-الاختبارات: `passed=63 failed=0`.
+الاختبارات: `passed=64 failed=0`.
 
 ---
 
@@ -54,10 +54,10 @@ make test
 
 ```
 ----
-passed=63 failed=0
+passed=64 failed=0
 ```
 
-لو شفت `passed=63 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=64 failed=0` يبقى كل حاجة تمام.
 
 الأدوات اللي اتولدت في `build/`:
 
@@ -170,7 +170,7 @@ bash tests/check_pe.sh build/m5_pe.exe
 | `while (...) { }` | حلقة | `while (i < 3) { ... }` |
 | `+ - * / %` | حسابات | `b % a` |
 | `== != < <= > >=` | مقارنات (ترجع 1 أو 0) | `a == 7` |
-| `fn f(a: i64) -> i64 { return a }` | دالة (على x86 وWASM) | `fn sq(x: i64) -> i64 { return x*x }` |
+| `fn f(a: i64) -> i64 { return a }` | دالة (على x86 وARM وWASM) | `fn sq(x: i64) -> i64 { return x*x }` |
 | `[1, 2, 3]` | مصفوفة (على ARM) | `let a = [10, 20, 30]` |
 | `a[i]` / `a[i] = v` / `len(a)` | قراءة/كتابة/طول المصفوفة | `a[2] = 99` |
 | `// ...` | تعليق | `// ده تعليق` |
@@ -250,5 +250,5 @@ git push "https://<TOKEN>@github.com/SEIbrahimSobhi/Zvux.git" main:main
 
 ---
 
-**الخلاصة:** نزّل → `make clean && make && make test` → لو `passed=63 failed=0`
+**الخلاصة:** نزّل → `make clean && make && make test` → لو `passed=64 failed=0`
 يبقى تقدر تبدأ تكتب `hello.zx` وتشغّله بالأوامر فوق. وأنا معاك في أي خطوة.

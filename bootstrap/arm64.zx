@@ -204,6 +204,9 @@ fn lex(ctx: i64) -> i64 {
                         if (h == 2561084262) { k = 105; }
                         if (h == 3881817832) { k = 106; }
                         if (h == 3099409264) { k = 107; }
+                        if (h == 2004302029) { k = 108; }
+                        if (h == 3910550021) { k = 109; }
+                        if (h == 397771262) { k = 110; }
                         add_token(ctx, k, h, line);
                     } else {
                         let k = 0;
@@ -217,7 +220,8 @@ fn lex(ctx: i64) -> i64 {
                         if (c == 91) { k = 23; }
                         if (c == 93) { k = 24; }
                         if (c == 43) { k = 11; }
-                        if (c == 45) { k = 12; }
+                        if (c == 45) { k = 12; if (get8(s, i + 1) == 62) { k = 111; two = 1; } }
+                        if (c == 58) { k = 112; }
                         if (c == 42) { k = 13; }
                         if (c == 47) { k = 14; }
                         if (c == 37) { k = 15; }
@@ -384,10 +388,31 @@ fn resolve_patches(ctx: i64) -> i64 {
         if (kind == 4) { word = 0x54000001 + imm19; }
         if (kind == 13) { word = 0x5400000A + imm19; }
         if (kind == 14) { word = 0x5400000B + imm19; }
+        if (kind == 6) { word = 0x94000000 + imm26; }
         put32(get64(ctx, 48), off, word);
         i = i + 1;
     }
     return 0;
+}
+
+fn emit_bl(ctx: i64, label: i64) -> i64 {
+    let off = get64(ctx, 56);
+    emit32(ctx, 0);
+    add_patch(ctx, 6, off, label);
+    return 0;
+}
+
+fn fnrec(ctx: i64, idx: i64) -> i64 {
+    return get64(ctx, 208) + idx * 32;
+}
+
+fn findfn(ctx: i64, name: i64) -> i64 {
+    let i = get64(ctx, 216);
+    while (i > 0) {
+        i = i - 1;
+        if (get32(fnrec(ctx, i), 0) == name) { return i; }
+    }
+    return 0 - 1;
 }
 
 // --- variables -------------------------------------------------------------
@@ -483,6 +508,29 @@ fn parse_primary(ctx: i64) -> i64 {
     }
     if (k == 2) {
         let name = tok(ctx, i, 1);
+        if (tok(ctx, i + 1, 0) == 4) {
+            let fi = findfn(ctx, name);
+            if (fi == 0 - 1) { die("unknown function"); }
+            advance(ctx);
+            advance(ctx);
+            let na = 0;
+            while (tok(ctx, get64(ctx, 16), 0) != 5) {
+                if (tok(ctx, get64(ctx, 16), 0) == 0) { die("expected )"); }
+                parse_expr(ctx, 1);
+                emit32(ctx, ins_strx(0, 31, 2048 + na * 8));
+                na = na + 1;
+                if (tok(ctx, get64(ctx, 16), 0) == 9) { advance(ctx); }
+            }
+            expect(ctx, 5);
+            if (na != get32(fnrec(ctx, fi), 8)) { die("wrong argument count"); }
+            let q = 0;
+            while (q < na) {
+                emit32(ctx, ins_ldrx(q, 31, 2048 + q * 8));
+                q = q + 1;
+            }
+            emit_bl(ctx, get32(fnrec(ctx, fi), 16));
+            return 0;
+        }
         advance(ctx);
         let slot = findvar(ctx, name);
         if (slot == 0 - 1) { die("unknown variable"); }
@@ -582,6 +630,85 @@ fn parse_expr(ctx: i64, minprec: i64) -> i64 {
 
 // --- statements ------------------------------------------------------------
 
+fn skip_fn_decl(ctx: i64) -> i64 {
+    let depth = 0;
+    let seen = 0;
+    while (tok(ctx, get64(ctx, 16), 0) != 0) {
+        let k = tok(ctx, get64(ctx, 16), 0);
+        if (k == 6) { depth = depth + 1; seen = 1; }
+        if (k == 7) { depth = depth - 1; }
+        advance(ctx);
+        if (seen == 1) {
+            if (depth == 0) { return 0; }
+        }
+    }
+    return 0;
+}
+
+fn parse_fn(ctx: i64) -> i64 {
+    let name = tok(ctx, get64(ctx, 16) + 1, 1);
+    let lab = new_label(ctx);
+    set_label(ctx, lab);
+    let idx = get64(ctx, 216);
+    let rec = fnrec(ctx, idx);
+    put32(rec, 0, name);
+    put32(rec, 16, lab);
+    put64(ctx, 216, idx + 1);
+
+    let mv = get64(ctx, 64);
+    let mn = get64(ctx, 72);
+    let mf = get64(ctx, 200);
+    let ma = get64(ctx, 176);
+    let mab = get64(ctx, 184);
+    let mln = get64(ctx, 192);
+    put64(ctx, 64, 0);
+    put64(ctx, 72, alloc(4096));
+    put64(ctx, 200, alloc(4096));
+    put64(ctx, 176, 1024);
+    put64(ctx, 184, alloc(4096));
+    put64(ctx, 192, alloc(4096));
+
+    advance(ctx);
+    advance(ctx);
+    expect(ctx, 4);
+    let np = 0;
+    while (tok(ctx, get64(ctx, 16), 0) != 5) {
+        if (tok(ctx, get64(ctx, 16), 0) == 0) { die("expected )"); }
+        let pn = tok(ctx, get64(ctx, 16), 1);
+        advance(ctx);
+        expect(ctx, 112);
+        expect(ctx, 110);
+        newvar(ctx, pn);
+        np = np + 1;
+        if (tok(ctx, get64(ctx, 16), 0) == 9) { advance(ctx); }
+    }
+    expect(ctx, 5);
+    expect(ctx, 111);
+    expect(ctx, 110);
+    put32(rec, 8, np);
+
+    emit32(ctx, 0xD14007FF);
+    emit32(ctx, ins_strx(30, 31, 2032));
+    let q = 0;
+    while (q < np) {
+        emit32(ctx, ins_strx(q, 31, 256 + q * 8));
+        q = q + 1;
+    }
+    parse_block(ctx);
+    emit32(ctx, ins_movz(0, 0));
+    emit32(ctx, ins_ldrx(30, 31, 2032));
+    emit32(ctx, 0x914007FF);
+    emit32(ctx, 0xD65F03C0);
+
+    put64(ctx, 64, mv);
+    put64(ctx, 72, mn);
+    put64(ctx, 200, mf);
+    put64(ctx, 176, ma);
+    put64(ctx, 184, mab);
+    put64(ctx, 192, mln);
+    return 0;
+}
+
 fn parse_block(ctx: i64) -> i64 {
     expect(ctx, 6);
     while (tok(ctx, get64(ctx, 16), 0) != 7) {
@@ -596,6 +723,15 @@ fn parse_stmt(ctx: i64) -> i64 {
     let i = get64(ctx, 16);
     let k = tok(ctx, i, 0);
     if (k == 8) { advance(ctx); return 0; }
+    if (k == 109) {
+        advance(ctx);
+        parse_expr(ctx, 1);
+        emit32(ctx, ins_ldrx(30, 31, 2032));
+        emit32(ctx, 0x914007FF);
+        emit32(ctx, 0xD65F03C0);
+        expect(ctx, 8);
+        return 0;
+    }
     if (k == 100) {
         let name = tok(ctx, i + 1, 1);
         advance(ctx);
@@ -845,6 +981,8 @@ fn main() -> i64 {
     put64(ctx, 184, alloc(4096));
     put64(ctx, 192, alloc(4096));
     put64(ctx, 200, alloc(4096));
+    put64(ctx, 208, alloc(65536));
+    put64(ctx, 216, 0);
 
     let fd = open(infile, 0, 0);
     if (fd < 0) { die("cannot open input"); }
@@ -854,8 +992,19 @@ fn main() -> i64 {
     put64(ctx, 24, src);
     put64(ctx, 32, n);
     lex(ctx);
-    emit32(ctx, ins_subi(31, 31, 4096));
-    while (tok(ctx, get64(ctx, 16), 0) != 0) { parse_stmt(ctx); }
+    let mainlab = new_label(ctx);
+    emit_b(ctx, mainlab);
+    while (tok(ctx, get64(ctx, 16), 0) != 0) {
+        if (tok(ctx, get64(ctx, 16), 0) == 108) { parse_fn(ctx); }
+        else { advance(ctx); }
+    }
+    put64(ctx, 16, 0);
+    emit32(ctx, 0xD14007FF);
+    set_label(ctx, mainlab);
+    while (tok(ctx, get64(ctx, 16), 0) != 0) {
+        if (tok(ctx, get64(ctx, 16), 0) == 108) { skip_fn_decl(ctx); }
+        else { parse_stmt(ctx); }
+    }
     emit32(ctx, ins_movz(0, 0));
     emit32(ctx, ins_movz(8, 93));
     emit32(ctx, 0xD4000001);

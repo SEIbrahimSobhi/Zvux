@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (M1-M15: x86-64, PE, self-host, AArch64, WASM).
+# ZVUX acceptance tests (M1-M16: x86-64, PE, self-host, AArch64, WASM).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -316,6 +316,7 @@ expect_aarch64() {
 
 expect_aarch64 m11_arm64 $'42\n245\n5\n0\n-28\n1\n0\n1\n1\n2\n0\n1\n2\n21\n5\n5\n10\n8'
 expect_aarch64 m12_arm64_data $'sum=60\nlen=3\n40\nsci: مرحبا'
+expect_aarch64 m16_arm64_fn $'42\n120\n10'
 
 expect_wasm() {
     local log="build/m13_wasm.log" bin="build/m13_wasm.wasm"

@@ -36,9 +36,14 @@ build/m12_arm64_data.a64: build/zvux-arm64 tests/m12_arm64_data.zx
 	$(RUN) ./build/zvux-arm64 tests/m12_arm64_data.zx -o build/m12_arm64_data.a64
 	chmod +x build/m12_arm64_data.a64
 
-test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64
+build/m16_arm64_fn.a64: build/zvux-arm64 tests/m16_arm64_fn.zx
+	$(RUN) ./build/zvux-arm64 tests/m16_arm64_fn.zx -o build/m16_arm64_fn.a64
+	chmod +x build/m16_arm64_fn.a64
+
+test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64 build/m16_arm64_fn.a64
 	qemu-aarch64-static build/m11_arm64.a64
 	qemu-aarch64-static build/m12_arm64_data.a64
+	qemu-aarch64-static build/m16_arm64_fn.a64
 
 build/zvux-wasm: bootstrap/wasm.zx build/zvux0
 	mkdir -p build
