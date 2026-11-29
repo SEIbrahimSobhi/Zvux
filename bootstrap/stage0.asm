@@ -2565,50 +2565,88 @@ parse_expr:
 .oror:
     cmp r12d, 1
     jg .done_op
-    EB 0x50
+    ; Short-circuit ||: if lhs is true, skip the rhs completely.
+    ; Generated: test lhs; jnz true; <rhs>; setnz; jmp end; true: mov eax,1; end:
+    EB 0x85                             ; test eax,eax (lhs)
+    EB 0xC0
+    EB 0x0F                             ; jnz true_label
+    EB 0x85
+    E4 0
+    xor eax, eax
+    xor ecx, ecx
+    call add_patch
+    mov rax, [r15+G_LAST_PATCH]
+    push rax                            ; patch A survives nested parse_expr
     call next_tok
     mov r12d, 2
-    call parse_expr
-    call .bin_tail
-    EB 0x85
+    call parse_expr                     ; rhs -> eax (only when lhs was false)
+    pop r10                             ; patch A
+    EB 0x85                             ; test eax,eax (rhs)
     EB 0xC0
-    EB 0x0F
+    EB 0x0F                             ; setnz al
     EB 0x95
     EB 0xC0
-    EB 0x85
-    EB 0xC9
-    EB 0x0F
-    EB 0x95
-    EB 0xC1
-    EB 0x08
-    EB 0xC8
-    EB 0x0F
+    EB 0x0F                             ; movzx eax,al
     EB 0xB6
     EB 0xC0
+    EB 0xE9                             ; jmp end_label
+    E4 0
+    xor eax, eax
+    xor ecx, ecx
+    call add_patch
+    mov r11, [r15+G_LAST_PATCH]         ; patch B
+    mov rcx, [r15+G_CODE_LEN]           ; true_label = here
+    mov rax, r10
+    call set_patch_target
+    EB 0xB8                             ; mov eax,1
+    E4 1
+    mov rcx, [r15+G_CODE_LEN]           ; end_label = here
+    mov rax, r11
+    call set_patch_target
+    mov r12d, 2
     jmp .ploop
 .andand:
     cmp r12d, 2
     jg .done_op
-    EB 0x50
+    ; Short-circuit &&: if lhs is false, skip the rhs completely.
+    ; Generated: test lhs; jz false; <rhs>; setnz; jmp end; false: xor eax,eax; end:
+    EB 0x85                             ; test eax,eax (lhs)
+    EB 0xC0
+    EB 0x0F                             ; jz false_label
+    EB 0x84
+    E4 0
+    xor eax, eax
+    xor ecx, ecx
+    call add_patch
+    mov rax, [r15+G_LAST_PATCH]
+    push rax                            ; patch A survives nested parse_expr
     call next_tok
     mov r12d, 3
-    call parse_expr
-    call .bin_tail
-    EB 0x85
+    call parse_expr                     ; rhs -> eax (only when lhs was true)
+    pop r10                             ; patch A
+    EB 0x85                             ; test eax,eax (rhs)
     EB 0xC0
-    EB 0x0F
+    EB 0x0F                             ; setnz al
     EB 0x95
     EB 0xC0
-    EB 0x85
-    EB 0xC9
-    EB 0x0F
-    EB 0x95
-    EB 0xC1
-    EB 0x20
-    EB 0xC8
-    EB 0x0F
+    EB 0x0F                             ; movzx eax,al
     EB 0xB6
     EB 0xC0
+    EB 0xE9                             ; jmp end_label
+    E4 0
+    xor eax, eax
+    xor ecx, ecx
+    call add_patch
+    mov r11, [r15+G_LAST_PATCH]         ; patch B
+    mov rcx, [r15+G_CODE_LEN]           ; false_label = here
+    mov rax, r10
+    call set_patch_target
+    EB 0x31                             ; xor eax,eax
+    EB 0xC0
+    mov rcx, [r15+G_CODE_LEN]           ; end_label = here
+    mov rax, r11
+    call set_patch_target
+    mov r12d, 3
     jmp .ploop
 .eqeq:
     cmp r12d, 3

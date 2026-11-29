@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (Milestone 1 + Milestone 2 + Milestone 3 + Milestone 4 + Milestone 5).
+# ZVUX acceptance tests (Milestones 1-6 + M7 short-circuit).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -122,6 +122,8 @@ expect_error m5_error_pe_syscall 'syscall stdlib is Linux-only' pe
 
 expect_ok m6_nested   $'40' 0
 expect_ok m6_builtins $'65\n123456\n987654321\n1\n1' 0
+
+expect_ok m7_shortcircuit $'0\n1\n99\n1\n99\n1\n0\n1' 0
 
 expect_selfhost() {
     local log="build/m6_selfhost.log"

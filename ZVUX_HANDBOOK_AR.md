@@ -166,7 +166,7 @@ print(true && false)
 print(false || true)
 ```
 
-> تنبيه صادق: `&&` و`||` لسه مش short-circuit؛ يعني الطرفين الاتنين بيتحسبوا.
+> تحديث M7.1: `&&` و`||` دلوقتي **short-circuit**؛ يعني `0 && hit()` ما بيناديش `hit`، و`1 || hit()` كمان ما بيناديش `hit`.
 
 ### if / else
 
@@ -415,7 +415,7 @@ syscall stdlib is Linux-only; rebuild with -t elf
 3. حد المتغيرات 32، حد معاملات الدوال 6.
 4. مفيش فحص حدود للمصفوفات/الشرائح.
 5. مفيش `free`؛ الـ arena بيزيد بس.
-6. `&&` و`||` مش short-circuit.
+6. `&&` و`||` بقيا short-circuit في M7.1 (شوف القسم 17).
 7. مفيش `match` ولا deep copy للـ Result.
 8. الـ PE مش قابل للتشغيل على لينكس؛ والـ syscall stdlib مش متاح في PE.
 
@@ -815,3 +815,103 @@ PASS m5_pe -> PE32+ headers, imports, Win64 calls and -t/-o order verified
 ----
 passed=29 failed=0
 ```
+
+---
+
+## 17) M7.1: `&&` و`||` بـ short-circuit فعلي ✅
+
+### 17.1 المشكلة اللي كانت موجودة
+
+في M2 كان المترجم بيحسب الطرفين دايماً. يعني:
+
+```zvux
+print(0 && (10 / 0))
+```
+
+كان ممكن يموت بـ division by zero رغم إن الإجابة المفروض 0. وكمان `0 && hit()` كان بينادي `hit` بلا داعي.
+
+### 17.2 اللي اتغيّر في `bootstrap/stage0.asm`
+
+في `parse_expr`، روتينين `.oror` و`.andand` ما بقوش بيحسبوا الrhs قبل ما يشوفوا نتيجة الـ lhs. المولّد دلوقتي بيطلع كود زي ده:
+
+```asm
+; ||
+test eax,eax
+jnz true_label
+<كود الطرف الأيمن>
+test eax,eax
+setnz al
+movzx eax,al
+jmp end
+true_label:
+mov eax,1
+end:
+
+; &&
+test eax,eax
+jz false_label
+<كود الطرف الأيمن>
+test eax,eax
+setnz al
+movzx eax,al
+jmp end
+false_label:
+xor eax,eax
+end:
+```
+
+القفزات اتعملت بـ `add_patch` / `set_patch_target`، يعني مفيش أرقام عناوين مكتوبة بالأيد (no magic offsets).
+
+### 17.3 الاختبار الجديد `tests/m7_shortcircuit.zx`
+
+```zvux
+fn hit() -> i64 {
+    print(99)
+    return 1
+}
+
+print(0 && hit())
+print(1 || hit())
+print(1 && hit())
+print(0 || hit())
+print(0 && (10 / 0))
+print(1 || (10 / 0))
+exit(0)
+```
+
+المخرجات المتوقعة بالترتيب:
+
+```text
+0
+1
+99
+1
+99
+1
+0
+1
+```
+
+لو short-circuit مش شغال، أول سطرين هيطلعوا `99` قبل الرقم، أو البرنامج هيقع في `10 / 0`.
+
+### 17.4 التحقق
+
+```bash
+make clean && make && make test
+# passed=30 failed=0
+make inspect-m6
+# self-host fixed point لسه شغال
+python3 tests/check_pe.py build/m5_pe.exe
+# PE32+ structure OK
+```
+
+مهم: الـ self-hosting نفسه ما اتغيرش؛ `bootstrap/compiler.zx` لسه Zvux Core نقي، والـ fixed point `zvux2 == zvux3` لسه قايم.
+
+### 17.5 اللي لسه داخل M7
+
+1. M7.2: `match` على `Result[T, E]` + deep copy.
+2. M7.3: فحص حدود المصفوفات وقت التشغيل.
+3. M7.4: hex/binary literals وتشخيص أدق.
+4. M7.5: توسيع سقف دوال/محليات المترجم الذاتي.
+
+يعني M7.1 بس اللي اتعمل، مش كل M7.
