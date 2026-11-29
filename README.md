@@ -1,4 +1,4 @@
-# Zvux — v1.0 (M1–M6) + M7.1–M7.5: من assembly نقي إلى مترجم يترجم نفسه #
+# Zvux — v1.0 (M1–M6) + M7.1–M7.5 + M8: من assembly نقي إلى مترجم يترجم نفسه #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
@@ -17,6 +17,7 @@
 > M7.3: فحص حدود المصفوفات/الشرائح وقت التشغيل → `passed=37 failed=0`.
 > M7.4: hex/binary literals وتشخيص رقمي أدق → `passed=40 failed=0`.
 > M7.5: توسيع سقف الدوال والمحليات في الـ self-host → `passed=44 failed=0`.
+> M8: مقاييس أداء قابلة للتكرار + إصلاح regression في فحص الحدود → `passed=45 failed=0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -1124,7 +1125,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=44 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=45 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1166,7 +1167,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=44 failed=0
+make clean && make && make test          # passed=45 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1278,7 +1279,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=44 failed=0  (من ضمنها m7_match و m7_error_match)
+# passed=45 failed=0  (من ضمنها m7_match و m7_error_match)
 make inspect-m6
 # self-host fixed point zvux2 == zvux3 لسه شغال
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1368,7 +1369,7 @@ index out of bounds
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=44 failed=0
+# passed=45 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1435,7 +1436,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=44 failed=0
+# passed=45 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1486,7 +1487,7 @@ python3 tests/check_pe.py build/m5_pe.exe
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=44 failed=0
+# passed=45 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1502,3 +1503,76 @@ readelf -d build/zvux2
   M7.4 hex/binary، M7.5 توسيع السقف — **كلهم تمّوا وتأكدوا**.
 - **لسه**: M8 (benchmarks/قياس الأداء على جهازك) وM9 (أهداف معمارية زي AArch64/Mach-O).
 - التشغيل الفعلي على Windows لسه خطوة بتاعتك؛ الهيكل اتتحقق منه بـ `check_pe.py`.
+
+
+---
+
+## 22) Milestone 8: مقاييس أداء قابلة للتكرار (M8)
+
+### 22.1 إيه اللي اتضاف؟
+
+ملف `tests/bench.sh` + ثلاثة برامج معيارية:
+
+| الملف | بيقيس إيه؟ | الحجم |
+|---|---|---|
+| `tests/bench_fib.zx` | تكلفة استدعاء الدوال والـ recursion | `fib(24)` |
+| `tests/bench_loop.zx` | سرعة الحلقة والجمع الصحيح | 65536 دورة |
+| `tests/bench_array.zx` | فهرسة المصفوفة مع فحص الحدود وقت التشغيل | 200000 قراءة |
+
+السكربت بيترجم كل واحد بـ `zvux0`، بعدين بيشغّله N مرة ويحسب متوسط الزمن
+بـ `date +%s%N` (بالنانوثانية) من غير أي حزم إضافية.
+
+### 22.2 طريقة التشغيل على جهازك (Kali x86-64)
+
+```bash
+cd ~/Zvux
+make clean && make && make test
+make bench N=5
+```
+
+المتوسطين هيطلعوا بالشكل ده:
+
+```text
+bench_fib      avg        X.XXX ms  (5 runs)
+bench_loop     avg        X.XXX ms  (5 runs)
+bench_array    avg        X.XXX ms  (5 runs)
+```
+
+عندك على اللابتوب الأرقام هتبقى حقيقية لأن `uname -m` = `x86_64` والسكربت
+بيشغّل الملفات مباشرة من غير QEMU. لو شغّلت السكربت على معالج تاني (زي sandbox
+ARM)، هيطبع تحذير إن الأرقام داخلها overhead من `qemu-x86_64-static` ومش
+ممثّلة لجهازك.
+
+### 22.3 إصلاح مهم اكتشف أثناء M8
+
+لما جربت `s = s + a[i]` في برنامج القياس، المترجم رفض المتغير `s` بعد العملية.
+السبب: فحص الحدود في M7.3 كان بيستخدم `rbx` كسجل مؤقت، و`parse_assign` بيحتفظ
+فيه باسم المتغير اللي اتعمل له assignment لحد ما يخلص تحليل التعبير.
+
+الإصلاح:
+
+- `ensure_bounds_msg` و`emit_bounds_guard_imm` و`emit_bounds_guard_mem` بقوا
+  يحفظوا `rbx` على الـ stack ويرجّعوه قبل الرجوع.
+- `.idx_push` بقى يقرأ نوع العنصر من `r11` بدل `rbx`.
+- الاختبار الجديد `tests/m7_bounds_assign.zx` بيتأكد إن `s = s + a[i]` شغال
+  وبيطلع `3` — يعني السجلات اترجّعت صح.
+
+### 22.4 التحقق
+
+```bash
+cd Zvux
+make clean && make && make test
+# passed=45 failed=0
+make bench N=5
+make inspect-m6
+# self-host fixed point zvux2 == zvux3
+readelf -d build/zvux2
+# There is no dynamic section in this file.
+python3 tests/check_pe.py build/m5_pe.exe
+# PE32+ structure OK
+```
+
+### 22.5 اللي لسه
+
+M9 (أهداف معمارية إضافية زي AArch64 وMach-O) لسه لم يبدأ. والتشغيل الفعلي
+على Windows لسه خطوة بتاعتك على اللابتوب — هيكل PE اتأكد منه `check_pe.py` بس.

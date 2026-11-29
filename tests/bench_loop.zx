@@ -1,0 +1,7 @@
+// M8 benchmark: loop and integer arithmetic (65536 iterations).
+let s = 0
+for (let i = 0; i < 65536; i = i + 1) {
+    s = s + i
+}
+print(s)
+exit(0)

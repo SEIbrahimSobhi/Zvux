@@ -131,6 +131,7 @@ expect_ok m7_bounds_array    $'10\n30\nindex out of bounds' 3
 expect_ok m7_bounds_negative 'index out of bounds' 3
 expect_ok m7_bounds_slice    $'2\n20\nindex out of bounds' 3
 expect_ok m7_bounds_store    'index out of bounds' 3
+expect_ok m7_bounds_assign   '3' 0
 expect_ok m7_literals $'16\n255\n42\n10\n255\n255' 0
 expect_error m7_error_hex 'invalid digit in numeric literal'
 expect_error m7_error_bin 'invalid digit in numeric literal'

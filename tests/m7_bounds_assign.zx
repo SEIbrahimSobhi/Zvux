@@ -1,0 +1,7 @@
+// Regression: indexing inside a larger expression must not clobber the assignment target.
+let a = [1, 2, 3]
+let s = 0
+let i = 2
+s = s + a[i]
+print(s)
+exit(0)

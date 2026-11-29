@@ -3443,12 +3443,11 @@ parse_primary:
     call emit_bounds_guard_mem
 .idx_push:
     EB 0x50                             ; push rax (index)
-    mov rbx, [r15+G_EXTRA_B]
-    cmp rbx, TY_ARRAY
+    cmp r11, TY_ARRAY                   ; use r11, not rbx (parse_assign owns rbx)
     je .idx_array
-    cmp rbx, TY_SLICE
+    cmp r11, TY_SLICE
     je .idx_slice
-    cmp rbx, TY_STR
+    cmp r11, TY_STR
     je .idx_str
     jmp .bad_ident
 .idx_array:
@@ -4312,6 +4311,7 @@ add_sym:                                ; rax=hash, rcx=type, rdx=aux -> disp
 
 ; ---- M7.3: runtime bounds checks --------------------------------------------
 ensure_bounds_msg:                      ; append the trap message once, return its data offset in rax
+    push rbx                            ; parse_assign keeps the target hash in rbx
     cmp qword [r15+G_BOUNDS_MSG], -1
     jne .done
     mov rax, [r15+G_DATA_LEN]
@@ -4330,6 +4330,7 @@ ensure_bounds_msg:                      ; append the trap message once, return i
     xor al, al
     call emit_data_byte
 .done:
+    pop rbx
     mov rax, [r15+G_BOUNDS_MSG]
     ret
 
@@ -4341,8 +4342,9 @@ trap_to_bounds:                         ; finish a near conditional jump (0F xx 
     ret
 
 emit_bounds_guard_imm:                  ; r10 = array length; generated eax = index
-    call ensure_bounds_msg              ; clobbers rbx, so reload length afterwards
-    mov rbx, r10
+    push rbx                            ; parse_assign keeps its target hash here
+    call ensure_bounds_msg
+    mov rbx, r10                        ; reload length after the message helper
     EB 0x85                             ; test eax,eax
     EB 0xC0
     EB 0x0F                             ; js trap
@@ -4354,11 +4356,13 @@ emit_bounds_guard_imm:                  ; r10 = array length; generated eax = in
     EB 0x0F                             ; jae trap
     EB 0x83
     call trap_to_bounds
+    pop rbx
     ret
 
 emit_bounds_guard_mem:                  ; r10 = disp32 of slice length slot
-    call ensure_bounds_msg              ; clobbers rbx, so reload displacement afterwards
-    mov rbx, r10
+    push rbx                            ; parse_assign keeps its target hash here
+    call ensure_bounds_msg
+    mov rbx, r10                        ; reload displacement after the message helper
     EB 0x85                             ; test eax,eax
     EB 0xC0
     EB 0x0F                             ; js trap
@@ -4371,6 +4375,7 @@ emit_bounds_guard_mem:                  ; r10 = disp32 of slice length slot
     EB 0x0F                             ; jae trap
     EB 0x83
     call trap_to_bounds
+    pop rbx
     ret
 
 emit_bounds_routine:                    ; LBL_BOUNDS: print message, exit(3)
