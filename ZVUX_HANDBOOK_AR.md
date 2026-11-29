@@ -1,4 +1,4 @@
-# دليل Zvux العربي — النسخة التعليمية الموحّدة (M1–M6 + M7.1–M7.5 + M8)
+# دليل Zvux العربي — النسخة التعليمية الموحّدة (M1–M6 + M7.1–M7.5 + M8 + M9.1)
 
 > هذا الملف هو "الكراسة" اللي طلبتها. اتحدّث بعد M8 وبقى فيه كل حاجة من أول سطر كود لحظة التشغيل على جهازك.
 > كل الكلام هنا بالعربي وبتفصيل، ومكتوب عشان تفتحه وتطبّق منه خطوة بخطوة على جهازك.
@@ -33,6 +33,7 @@
 | M7.4 | hex/binary literals وتشخيص رقمي أدق | 40 اختبار |
 | M7.5 | توسيع سقف الدوال والمحليات | 44 اختبار |
 | M8 | مقاييس أداء قابلة للتكرار | 45 اختبار |
+| M9.1 | مكتبة قياسية Zvux + أداة import | 46 اختبار |
 
 M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. M7.1 وM7.2 وM7.3 وM7.4 وM7.5 اكتملوا كمان: short-circuit و`match` مع deep copy وفحص حدود وقت التشغيل وhex/binary literals وتوسيع سقف المترجم الذاتي. يعني M7 اكتمل، وM8 كمان اتنفّذ (مقاييس أداء)، واللي ورانا M9.
 
@@ -77,10 +78,10 @@ make test
 
 ```
 ----
-passed=45 failed=0
+passed=46 failed=0
 ```
 
-لو شفت `passed=45 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=46 failed=0` يبقى كل حاجة تمام.
 
 ---
 
@@ -442,6 +443,8 @@ syscall stdlib is Linux-only; rebuild with -t elf
 | `tests/check_pe.py` | فاحص هيكل PE32+ (للاختبار بس) |
 | `assets/zvux-file.svg` | لوجو ملفات `.zx` (صفحة + برق + شارة الامتداد) |
 | `assets/README.md` | شرح اللوجو وطريقة استخدامه |
+| `tools/zxbundle.sh` | بيوسّع `import "..."` لملف `.zx` واحد |
+| `stdlib/*.zx` | المكتبة القياسية: math / str / io / std |
 
 ---
 
@@ -480,7 +483,7 @@ python3 tests/check_pe.py build/m5_pe.exe
 
 1. ثبّت `git nasm binutils xxd` (وزود `qemu-user-static` لو ARM).
 2. `git clone https://github.com/SEIbrahimSobhi/Zvux.git && cd Zvux`.
-3. `make clean && make && make test` → لازم `passed=45 failed=0`.
+3. `make clean && make && make test` → لازم `passed=46 failed=0`.
 4. جرّب `./build/zvux0 tests/m1_arith.zx -o m1 && ./m1`.
 5. جرّب `./build/zvux0 tests/m5_fileio.zx -o m5io && ./m5io`.
 6. جرّب الميزات الجديدة:
@@ -491,7 +494,8 @@ python3 tests/check_pe.py build/m5_pe.exe
 8. انقل `m5.exe` لجهاز Windows وشغّله؛ المتوقع `zvux-pe / 7 / 9`.
 9. جرّب الـ self-hosting: `make build/zvux2` ثم `./build/zvux2 tests/m6_smoke.zx -o smoke && ./smoke` → المخرجات `123` وكود الخروج `7`.
 10. قيس الأداء على جهازك: `make bench N=5` (هنا في الـ sandbox الأرقام بـ qemu ومش ممثّلة).
-11. لو حصل أي fail، ابعتلي سطر الأمر ورسالة الخطأ كما هي.
+11. جرّب المكتبة: `make bundle` وبعدين `./build/zvux0 build/m9_stdlib.bundled.zx -o stdlib_test && ./stdlib_test`.
+12. لو حصل أي fail، ابعتلي سطر الأمر ورسالة الخطأ كما هي.
 
 دلوقتي عندك ملف واحد فيه كل حاجة من أول سطر كود لحظة التشغيل على جهازك، بما فيها الـ self-hosting (القسم 13).
 
@@ -550,7 +554,7 @@ Entry stub بيتولّد تلقائياً ويحفظ `argc`/`argv` في الإ�
 
 ```bash
 cd Zvux
-make clean && make && make test        # passed=45 failed=0
+make clean && make && make test        # passed=46 failed=0
 
 # ثلاثة أجيال من المترجم
 make build/zvux1                      # zvux0 يترجم compiler.zx
@@ -591,7 +595,7 @@ make inspect-m6                       # readelf + نفس فحص PE بتاع M5
 ### 13.7 الخلاصة النهائية للتسليم
 
 1. `git clone https://github.com/SEIbrahimSobhi/Zvux.git`
-2. `cd Zvux && make clean && make && make test` → `passed=45 failed=0`
+2. `cd Zvux && make clean && make && make test` → `passed=46 failed=0`
 3. `make build/zvux2` ثم `cmp -s build/zvux2 build/zvux3` بعد توليع zvux3 → fixed point.
 4. `readelf -d build/zvux1` و`readelf -d build/zvux2` → `There is no dynamic section in this file.`
 5. افحص PE بـ `python3 tests/check_pe.py build/m5_pe.exe`.
@@ -626,7 +630,7 @@ make test 2>&1 | tail -12
 
 ```text
 ----
-passed=45 failed=0
+passed=46 failed=0
 ```
 
 ### 14.2 عزل اختبار PE باليد
@@ -792,7 +796,7 @@ rcx = 0x404563  →  قفزة/work queue قيمة الـ syscall رجّعها ف
 ### 16.2 التحقق اللي اتعمل
 
 ```bash
-make clean && make && make test        # passed=45 failed=0
+make clean && make && make test        # passed=46 failed=0
 ```
 
 وعملنا محاكاة لتخريب `rcx` زي اللي بيحصل على CPU حقيقي:
@@ -827,7 +831,7 @@ make clean && make && make test
 ```text
 PASS m5_pe -> PE32+ headers, imports, Win64 calls and -t/-o order verified
 ----
-passed=45 failed=0
+passed=46 failed=0
 ```
 
 ---
@@ -1056,7 +1060,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=45 failed=0
+# passed=46 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1065,7 +1069,7 @@ readelf -d build/zvux2
 # There is no dynamic section in this file.
 ```
 
-لو `make test` طلع `passed=45 failed=0` يبقى M7.1 لحد M7.5 تمام، والـ self-host
+لو `make test` طلع `passed=46 failed=0` يبقى M7.1 لحد M7.5 تمام، والـ self-host
 والـ PE لسه زي ما كانوا.
 
 
@@ -1199,7 +1203,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=45 failed=0
+# passed=46 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1284,7 +1288,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=45 failed=0
+# passed=46 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1359,7 +1363,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=45 failed=0
+# passed=46 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1436,14 +1440,14 @@ make bench N=5
 2. `.idx_push` بيقرأ نوع العنصر من `r11` بدل ما يقرأ من `rbx`.
 3. الاختبار `tests/m7_bounds_assign.zx` اتضاف وبيتأكد إن النتيجة `3`.
 
-الاختبار الكامل بقى `passed=45 failed=0` والـ self-host لسه fixed point.
+الاختبار الكامل بقى `passed=46 failed=0` والـ self-host لسه fixed point.
 
 ### 22.5 التحقق
 
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=45 failed=0
+# passed=46 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1484,3 +1488,81 @@ rsvg-convert -w 256 -h 256 assets/zvux-file.svg -o zvux-file.png
 
 الصورة اللي بعتها (`1795964388383.jpg`) مقدرتش أقرأها هنا لأن الموديل مش بيدعم صور.
 لو كانت فكرة لوجو معيّنة، اكتبلي وصفها وأعدّل الـ SVG على مقاسك.
+
+
+---
+
+## 24) M9.1: المكتبة القياسية وImport بالتفصيل ✅
+
+### 24.1 إحنا دلوقتي في "وضع الإنشاء"
+
+اتفقنا إن المرحلة الحالية هي إننا نكمّل اللغة بكل حاجة تخصّها قبل ما نبدأ
+التطوير التواصلي. أول خطوة في الموضوع ده هي المكتبات. اللغة نفسها عندها
+builtins للنظام (زي `write` و`get8`) بس مفيش ملفات مكتبة قابلة لإعادة الاستخدام.
+
+### 24.2 إزاي الـ import شغال
+
+كتبت أداة `tools/zxbundle.sh` — bash خالص، مفيش Python ولا حزم:
+
+```zvux
+import "stdlib/std.zx"
+```
+
+الأداة تقرأ السطر ده وتحط مكانّه محتوى الملف، وتكرر ده بشكل recursive.
+لو نفس الملف اتستورد أكتر من مرة، بتتسجّل مرة واحدة بس (منع تكرار تعريف الدوال).
+بعدين الترجمة العادية: `bash tools/zxbundle.sh demo.zx -o build/demo.bundled.zx`
+ثم `./build/zvux0 build/demo.bundled.zx -o demo`.
+
+### 24.3 إيه الموجود في المكتبة
+
+| الملف | الدوال | إيه بيعملوا؟ |
+|---|---|---|
+| `stdlib/math.zx` | `abs_i64`, `min_i64`, `max_i64`, `clamp_i64`, `gcd_i64`, `pow_i64`, `is_prime_i64` | حسابات صحيحة |
+| `stdlib/str.zx` | `cstrlen`, `str_eq`, `str_cmp`, `str_at` | نصوص تنتهي بـ NUL |
+| `stdlib/io.zx` | `fd_puts`, `print_str` | كتابة على fd باستخدام `write` |
+| `stdlib/std.zx` | مستورد جامع | كل اللي فوق في سطر واحد |
+
+الملفات كلها مكتوبة بـ Zvux فقط — تقدر تفتحها وتعدّلها وتضيف دوالك.
+
+### 24.4 مثال كامل
+
+```zvux
+import "stdlib/std.zx"
+
+print(gcd_i64(48, 18))
+print(pow_i64(2, 10))
+print(cstrlen("hello"))
+print(str_cmp("abc", "abd"))
+print_str("done\n");
+exit(0)
+```
+
+النتيجة:
+
+```text
+6
+1024
+5
+-1
+done
+```
+
+### 24.5 الاختبار الجديد
+
+`tests/m9_stdlib.zx` بيمتحن كل الدوال دي، واتضاف `expect_ok_bundled` في
+`tests/run.sh` عشان يجمّع الملف أولاً وبعدين يترجمه ويشغّله.
+النتيجة الكاملة بقت `passed=46 failed=0`.
+
+### 24.6 حدود صادقة (مهم)
+
+- `import` مش مدمج في `zvux0` ولا في المترجم الذاتي لسه — هو خطوة build
+  في `zxbundle.sh`. يعني لازم تجمّع الملف قبل الترجمة.
+- معاملات الدوال بتتخزن كـ `i64`، فدوال المصفوفات/الشرائح كمعاملات لسه
+  مش مدعومة. دوال النصوص بتاخد عنوان النص (int) وتقرأه بـ `get8`.
+- `stdlib/io.zx` خاص بـ Linux؛ لو جمّعت ملف بيستخدمه وهو هدف PE هتطلع
+  رسالة `syscall stdlib is Linux-only`.
+
+### 24.7 اللي بعده
+
+هنتابع في مرحلة الإنشاء: إضافات لغوية (زي bitwise ops وbreak/continue)،
+ثم توسيع المكتبة، وبعدين مرحلة التطوير التواصلي اللي انت عايزها.

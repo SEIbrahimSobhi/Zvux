@@ -1,0 +1,21 @@
+// M9.1: pure-Zvux standard library via the source bundler.
+import "../stdlib/std.zx"
+
+print(abs_i64(0 - 9))
+print(min_i64(7, 3))
+print(max_i64(7, 3))
+print(clamp_i64(99, 0, 10))
+print(gcd_i64(48, 18))
+print(pow_i64(2, 10))
+print(is_prime_i64(17))
+print(is_prime_i64(18))
+
+print(cstrlen("hello"))
+print(str_eq("abc", "abc"))
+print(str_eq("abc", "abd"))
+print(str_cmp("abc", "abd"))
+print(str_cmp("abd", "abc"))
+print(str_at("xyz", 1))
+
+print_str("from stdlib\n");
+exit(0)

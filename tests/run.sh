@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (Milestones 1-6 + M7 short-circuit, match, bounds, literals, limits).
+# ZVUX acceptance tests (M1-M8 + M9 stdlib/bundler).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -37,6 +37,35 @@ expect_ok() {
         pass=$((pass+1))
     else
         echo "FAIL $name -> expected=$(printf %q "$expected_out")/$expected_code got=$(printf %q "$actual")/$code"
+        fail=$((fail+1))
+    fi
+}
+
+expect_ok_bundled() {
+    local name="$1" expected_out="$2" expected_code="$3"
+    local src="build/${name}.bundled.zx" out_file="build/${name}.out" bin="build/${name}.bin"
+
+    if ! bash tools/zxbundle.sh "tests/${name}.zx" -o "$src" >/dev/null 2>&1; then
+        echo "FAIL bundle: $name"
+        fail=$((fail+1))
+        return
+    fi
+    if ! timeout 60 "${RUN[@]}" ./build/zvux0 "$src" -o "$bin" >/dev/null 2>&1; then
+        echo "FAIL compile bundled: $name"
+        fail=$((fail+1))
+        return
+    fi
+
+    timeout 10 "${RUN[@]}" "./$bin" >"$out_file" 2>&1
+    local code=$?
+    local actual
+    actual="$(printf '%s' "$(cat "$out_file")")"
+
+    if [ "$actual" = "$expected_out" ] && [ "$code" = "$expected_code" ]; then
+        echo "PASS $name (bundled) -> output=$(printf %q "$actual") exit=$code"
+        pass=$((pass+1))
+    else
+        echo "FAIL $name (bundled) -> expected=$(printf %q "$expected_out")/$expected_code got=$(printf %q "$actual")/$code"
         fail=$((fail+1))
     fi
 }
@@ -118,6 +147,8 @@ expect_pe() {
 }
 
 expect_pe m5_pe
+
+expect_ok_bundled m9_stdlib $'9\n3\n7\n10\n6\n1024\n1\n0\n5\n1\n0\n-1\n1\n121\nfrom stdlib' 0
 expect_pe m7_bounds_array
 expect_error m5_error_pe_syscall 'syscall stdlib is Linux-only' pe
 

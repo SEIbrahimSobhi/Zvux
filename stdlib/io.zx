@@ -1,0 +1,12 @@
+// Zvux stdlib: small I/O helpers over the existing syscall builtins.
+// Linux ELF only: `write` is a Linux builtin (PE builds reject it at compile time).
+
+import "str.zx"
+
+fn fd_puts(fd: i64, s: i64) -> i64 {
+    return write(fd, s, cstrlen(s))
+}
+
+fn print_str(s: i64) -> i64 {
+    return write(1, s, cstrlen(s))
+}

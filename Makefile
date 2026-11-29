@@ -11,7 +11,7 @@ endif
 
 N ?= 3
 
-.PHONY: all test bench inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 inspect-m6 clean
+.PHONY: all test bench bundle inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 inspect-m6 clean
 
 all: build/zvux0
 
@@ -25,6 +25,12 @@ test: build/zvux0
 
 bench: build/zvux0
 	bash tests/bench.sh $(N)
+
+bundle: build/m9_stdlib.bundled.zx
+
+build/%.bundled.zx: tests/%.zx tools/zxbundle.sh
+	mkdir -p build
+	bash tools/zxbundle.sh $< -o $@
 
 # Generated code begins at file offset 0xB0 and is mapped at 0x4000B0.
 inspect: build/m1_arith

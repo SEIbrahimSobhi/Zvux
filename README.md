@@ -1,4 +1,4 @@
-# Zvux — v1.0 (M1–M6) + M7.1–M7.5 + M8: من assembly نقي إلى مترجم يترجم نفسه #
+# Zvux — v1.0 (M1–M6) + M7.1–M7.5 + M8 + M9.1: من assembly نقي إلى مترجم يترجم نفسه #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
@@ -18,6 +18,7 @@
 > M7.4: hex/binary literals وتشخيص رقمي أدق → `passed=40 failed=0`.
 > M7.5: توسيع سقف الدوال والمحليات في الـ self-host → `passed=44 failed=0`.
 > M8: مقاييس أداء قابلة للتكرار + إصلاح regression في فحص الحدود → `passed=45 failed=0`.
+> M9.1: مكتبة قياسية نقية بـ Zvux + أداة `import` → `passed=46 failed=0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -1125,7 +1126,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=45 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=46 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1167,7 +1168,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=45 failed=0
+make clean && make && make test          # passed=46 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1279,7 +1280,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=45 failed=0  (من ضمنها m7_match و m7_error_match)
+# passed=46 failed=0  (من ضمنها m7_match و m7_error_match)
 make inspect-m6
 # self-host fixed point zvux2 == zvux3 لسه شغال
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1369,7 +1370,7 @@ index out of bounds
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=45 failed=0
+# passed=46 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1436,7 +1437,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=45 failed=0
+# passed=46 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1487,7 +1488,7 @@ python3 tests/check_pe.py build/m5_pe.exe
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=45 failed=0
+# passed=46 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1562,7 +1563,7 @@ ARM)، هيطبع تحذير إن الأرقام داخلها overhead من `qem
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=45 failed=0
+# passed=46 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1591,3 +1592,75 @@ xdg-open assets/zvux-file.svg
 sudo apt install -y librsvg2-bin
 rsvg-convert -w 256 -h 256 assets/zvux-file.svg -o zvux-file.png
 ```
+
+
+---
+
+## 24) Milestone 9.1: مكتبة قياسية نقية بـ Zvux + أداة تجميع المصادر
+
+### 24.1 فكرة الـ import
+
+المرحلة دي بدأت مرحلة "الإنشاء" (اللي بعد self-hosting وبعد مقاييس الأداء).
+اللغة نفسها لسه مفيهاش `import` مدمج في `zvux0`، فاتعملت أداة بناء صغيرة
+`tools/zxbundle.sh` (bash خالص، مفيش Python ومفيش حزم إضافية) بتوسّع أسطر:
+
+```zvux
+import "stdlib/std.zx"
+```
+
+ إلى ملف `.zx` واحد قبل الترجمة. التكرار (dedupe) بيحصل بالمسار المطلق،
+فلو استوردت نفس الملف من مكانين مش هيتكرر تعريف الدوال.
+
+### 24.2 المكتبات الموجودة (كلها `.zx` نقية)
+
+| الملف | الدوال |
+|---|---|
+| `stdlib/math.zx` | `abs_i64`, `min_i64`, `max_i64`, `clamp_i64`, `gcd_i64`, `pow_i64`, `is_prime_i64` |
+| `stdlib/str.zx` | `cstrlen`, `str_eq`, `str_cmp`, `str_at` (نصوص NUL-terminated عبر `get8`) |
+| `stdlib/io.zx` | `fd_puts(fd, s)`, `print_str(s)` (فوق syscall `write`) |
+| `stdlib/std.zx` | مستورد جامع للثلاثة |
+
+مفيش C، مفيش libc، مفيش runtime، والدوال كلها مترجمة لنفس x86-64
+اللي بيطلّعه `zvux0`. المكتبات قابلة للقراءة والتعديل كأي ملف `.zx`.
+
+### 24.3 استخدامها
+
+```zvux
+import "stdlib/std.zx"
+
+print(gcd_i64(48, 18))
+print(pow_i64(2, 10))
+print(cstrlen("hello"))
+print_str("done\n");
+exit(0)
+```
+
+```bash
+bash tools/zxbundle.sh demo.zx -o build/demo.bundled.zx
+./build/zvux0 build/demo.bundled.zx -o demo
+./demo
+# 6
+# 1024
+# 5
+# done
+```
+
+أو ببساطة: `make bundle` يبني نموذج الاختبار المجمّع.
+
+### 24.4 التحقق
+
+```bash
+make clean && make && make test
+# passed=46 failed=0
+make bundle
+make inspect-m6
+python3 tests/check_pe.py build/m5_pe.exe
+```
+
+### 24.5 حدود صادقة
+
+- `import` حالياً خطوة build-time في `zxbundle.sh`، مش كلمة محفوظة داخل `zvux0`
+  ولا داخل المترجم الذاتي. يعني لازم تجمّع الملف قبل الترجمة.
+- معاملات الدوال في Zvux لسه بتُخزَّن كـ `i64`، فمفيش دوال مكتبة بتاخد
+  مصفوفة/شريحة كمعامل مباشر؛ دوال النصوص بتاخد عنوان النص كـ `i64`.
+- `stdlib/io.zx` يعتمد على `write` (Linux builtin) فمش متاح في هدف PE.
