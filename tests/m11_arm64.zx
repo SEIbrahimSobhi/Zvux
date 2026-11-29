@@ -1,0 +1,29 @@
+// M11: AArch64 target -- core language subset, hand-emitted ARMv8 instructions.
+let a = 7
+let b = 35
+print(a + b)
+print(a * b)
+print(b / a)
+print(b % a)
+print(a - b)
+print(a == 7)
+print(a != 7)
+print(a < b)
+print(b >= a)
+if (a > b) {
+    print(1)
+} else {
+    print(2)
+}
+let i = 0
+while (i < 3) {
+    print(i)
+    i = i + 1
+}
+print((1 + 2) * (3 + 4))
+print(1 + 2 * 3 - 4 / 2)
+print(10 - 2 - 3)
+print(100 / 5 / 2)
+let متغير = 8
+print(متغير)
+exit(0)

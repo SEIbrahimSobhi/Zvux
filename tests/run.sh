@@ -277,6 +277,45 @@ expect_ok_selfhost m10_unary_self $'1\n-5\n1\n2' 0
 expect_ok_selfhost m10_unicode_self $'41\n0' 0
 expect_ok_selfhost m10_no_semi $'10\n1' 0
 
+expect_aarch64() {
+    if ! command -v qemu-aarch64-static >/dev/null 2>&1; then
+        echo "SKIP aarch64 (qemu-aarch64-static not installed)"
+        return
+    fi
+    local expected=$'42\n245\n5\n0\n-28\n1\n0\n1\n1\n2\n0\n1\n2\n21\n5\n5\n10\n8'
+    local log="build/m11_arm64.log" out="build/m11_arm64.out" bin="build/m11_arm64.a64"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux0 bootstrap/arm64.zx -o build/zvux-arm64 >"$log" 2>&1; then
+        echo "FAIL aarch64: cannot build zvux-arm64"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-arm64 tests/m11_arm64.zx -o "$bin" >>"$log" 2>&1; then
+        echo "FAIL aarch64: cannot compile test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if ! readelf -d "$bin" 2>&1 | grep -q 'There is no dynamic section'; then
+        echo "FAIL aarch64: unexpected dynamic section"
+        fail=$((fail+1))
+        return
+    fi
+    timeout 30 qemu-aarch64-static "$bin" >"$out" 2>&1
+    local code=$?
+    local actual
+    actual="$(printf '%s' "$(cat "$out")")"
+    if [ "$actual" = "$expected" ] && [ "$code" -eq 0 ]; then
+        echo "PASS m11_arm64 (AArch64 ELF, qemu) -> $(printf %q "$actual") exit=$code"
+        pass=$((pass+1))
+    else
+        echo "FAIL m11_arm64 -> expected=$(printf %q "$expected")/0 got=$(printf %q "$actual")/$code"
+        fail=$((fail+1))
+    fi
+}
+
+expect_aarch64
+
 echo "----"
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
