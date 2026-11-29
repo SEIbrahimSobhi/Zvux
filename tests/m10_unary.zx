@@ -1,0 +1,6 @@
+// Unary operators must compose with binary operators without parentheses.
+print(!5 + 1)
+print(~5 + 1)
+print(!5 == 0)
+print(~5 & 3)
+exit(0)

@@ -1,0 +1,10 @@
+// One source style works in both compilers: semicolons are optional.
+let a = 7
+let b = 3
+print(a + b)
+if (a > b) {
+    print(1)
+} else {
+    print(0)
+}
+exit(0)

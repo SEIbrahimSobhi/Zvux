@@ -1271,6 +1271,8 @@ token_tail:
 
 ; ---------------------------------------------------------------------------
 is_ident_start:  ; al -> rax bool
+    cmp al, 128                         ; UTF-8 continuation/lead bytes are identifier chars
+    jae .yes
     cmp al, 'a'
     jb .upper
     cmp al, 'z'
@@ -3213,9 +3215,11 @@ parse_primary:
     mov qword [r15+G_EXPR_AUX], 0
     ret
 .bang:
+    push r12
     call next_tok
     mov r12d, 7
     call parse_expr
+    pop r12
     EB 0x85                             ; test eax,eax
     EB 0xC0
     EB 0x0F                             ; sete al
@@ -3251,9 +3255,11 @@ parse_primary:
     call set_int_type
     ret
 .tilde:
+    push r12
     call next_tok
     mov r12d, 7
     call parse_expr
+    pop r12
     EB 0xF7                             ; not eax
     EB 0xD0
     call set_int_type

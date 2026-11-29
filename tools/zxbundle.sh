@@ -52,6 +52,8 @@ emit_file() {
                 resolved="$dir/$dep"
             elif [ -f "$root/$dep" ]; then
                 resolved="$root/$dep"
+            elif [ -f "$root/stdlib/$dep" ]; then
+                resolved="$root/stdlib/$dep"
             else
                 echo "zxbundle: cannot find import \"$dep\" from $canon" >&2
                 exit 1

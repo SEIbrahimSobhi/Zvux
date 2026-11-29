@@ -154,6 +154,9 @@ expect_ok_bundled m9_stdlib_bits $'1\n9\n11\n11\n1\n0\n5\n1\n1\n1\n65\n97' 0
 expect_ok_bundled m9_stdlib_format_rand $'1\n1\n4\n1\n4\n1\n12345\n-42\n12\n2\n1\n1189442682\n1697253807\n1\n1' 0
 expect_ok_bundled m9_stdlib_search_sort $'6\n-1\n0\n4\n1\n2\n5\n9\n2\n-1' 0
 expect_ok m9_bitwise $'8\n14\n6\n-1\n16\n15\n-4\n1\n2' 0
+expect_ok m10_unary $'1\n-5\n1\n2' 0
+expect_ok m10_unicode $'41\n0' 0
+expect_ok m10_no_semi $'10\n1' 0
 expect_pe m7_bounds_array
 expect_error m5_error_pe_syscall 'syscall stdlib is Linux-only' pe
 
@@ -247,6 +250,32 @@ expect_selfhost_bitwise() {
 }
 
 expect_selfhost_bitwise
+
+expect_ok_selfhost() {
+    local name="$1" expected="$2" expected_code="$3"
+    local log="build/${name}.self.log" out="build/${name}.self.out" bin="build/${name}.self.bin"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux2 "tests/${name}.zx" -o "$bin" >"$log" 2>&1; then
+        echo "FAIL self-host compile: $name"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    timeout 10 "${RUN[@]}" "./$bin" >"$out" 2>&1
+    local code=$?
+    local actual
+    actual="$(printf '%s' "$(cat "$out")")"
+    if [ "$actual" = "$expected" ] && [ "$code" = "$expected_code" ]; then
+        echo "PASS $name (self-hosted compiler) -> output=$(printf %q "$actual") exit=$code"
+        pass=$((pass+1))
+    else
+        echo "FAIL $name (self-hosted compiler) -> expected=$(printf %q "$expected")/$expected_code got=$(printf %q "$actual")/$code"
+        fail=$((fail+1))
+    fi
+}
+
+expect_ok_selfhost m10_unary_self $'1\n-5\n1\n2' 0
+expect_ok_selfhost m10_unicode_self $'41\n0' 0
+expect_ok_selfhost m10_no_semi $'10\n1' 0
 
 echo "----"
 echo "passed=$pass failed=$fail"

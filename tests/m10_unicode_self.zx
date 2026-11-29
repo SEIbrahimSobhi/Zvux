@@ -1,0 +1,6 @@
+// Self-host dialect (explicit semicolons).
+let متغير = 40;
+let نتيجة = متغير + 1;
+print(نتيجة);
+print(0);
+exit(0);

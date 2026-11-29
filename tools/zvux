@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Zvux one-command driver: expand imports -> compile -> (optionally) run.
+# Pure Bash + coreutils. No Python, no libc, no external compiler.
+set -euo pipefail
+
+usage() {
+    cat >&2 <<'EOF'
+usage: tools/zvux PROGRAM.zx [-o OUT] [-r|--run] [-t elf|pe]
+
+  -o OUT   output file (default: a.out, or a.exe with -t pe)
+  -r       run the program after compiling (ELF only)
+  -t TARGET  elf (default) or pe
+EOF
+    exit 2
+}
+
+src=""
+out=""
+run=0
+target="elf"
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -o) [ "$#" -ge 2 ] || usage; out="$2"; shift 2 ;;
+        -t) [ "$#" -ge 2 ] || usage; target="$2"; shift 2 ;;
+        -r|--run) run=1; shift ;;
+        -h|--help) usage ;;
+        *) [ -z "$src" ] || usage; src="$1"; shift ;;
+    esac
+done
+
+[ -n "$src" ] || usage
+case "$target" in
+    elf|pe) ;;
+    *) echo "zvux: unknown target '$target' (use elf or pe)" >&2; exit 2 ;;
+esac
+if [ "$run" -eq 1 ] && [ "$target" = "pe" ]; then
+    echo "zvux: cannot run a PE file here; use Windows after building with -t pe" >&2
+    exit 2
+fi
+[ -f "$src" ] || { echo "zvux: no such file: $src" >&2; exit 1; }
+
+if [ -z "$out" ]; then
+    if [ "$target" = "pe" ]; then out="a.exe"; else out="a.out"; fi
+fi
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+tmp="$(mktemp "${TMPDIR:-/tmp}/zvux-bundle.XXXXXX.zx")"
+trap 'rm -f "$tmp"' EXIT
+
+bash "$root/tools/zxbundle.sh" "$src" -o "$tmp"
+if [ ! -x "$root/build/zvux0" ]; then
+    make -C "$root" build/zvux0 >/dev/null
+fi
+
+if [ "$(uname -m)" = "x86_64" ]; then
+    RUN=()
+else
+    RUN=(qemu-x86_64-static)
+fi
+
+timeout 60 "${RUN[@]}" "$root/build/zvux0" "$tmp" -o "$out" -t "$target"
+if [ "$run" -eq 1 ]; then
+    timeout 30 "${RUN[@]}" "./$out"
+fi

@@ -23,7 +23,7 @@
 > M9.3: إصلاح طباعة الأعداد السالبة في المترجم الذاتي → `passed=49 failed=0`.
 > M9.4: مكتبتا bits وctype → `passed=50 failed=0`.
 > M9.5: تنسيق الأعداد ومولّد عشوائي → `passed=51 failed=0`.
-> M9.6: بحث في النصوص وترتيب المصفوفات → `passed=52 failed=0`.
+> M9.6: بحث في النصوص وترتيب المصفوفات → `passed=58 failed=0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -1131,7 +1131,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=52 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=58 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1173,7 +1173,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=52 failed=0
+make clean && make && make test          # passed=58 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1285,7 +1285,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=52 failed=0  (من ضمنها m7_match و m7_error_match)
+# passed=58 failed=0  (من ضمنها m7_match و m7_error_match)
 make inspect-m6
 # self-host fixed point zvux2 == zvux3 لسه شغال
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1375,7 +1375,7 @@ index out of bounds
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=52 failed=0
+# passed=58 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1442,7 +1442,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=52 failed=0
+# passed=58 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1493,7 +1493,7 @@ bash tests/check_pe.sh build/m5_pe.exe
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=52 failed=0
+# passed=58 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1569,7 +1569,7 @@ ARM)، هيطبع تحذير إن الأرقام داخلها overhead من `qem
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=52 failed=0
+# passed=58 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1657,7 +1657,7 @@ bash tools/zxbundle.sh demo.zx -o build/demo.bundled.zx
 
 ```bash
 make clean && make && make test
-# passed=52 failed=0
+# passed=58 failed=0
 make bundle
 make inspect-m6
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1726,7 +1726,7 @@ print(~5 & 3)      // خطأ: استخدم قوسين
 
 ```bash
 make clean && make && make test
-# passed=52 failed=0
+# passed=58 failed=0
 ```
 
 ### 25.5 حدود صادقة
@@ -1770,7 +1770,7 @@ make clean && make && make test
 
 ```bash
 make clean && make && make test
-# passed=52 failed=0
+# passed=58 failed=0
 ```
 
 
@@ -1789,7 +1789,7 @@ make clean && make && make test
 
 ```bash
 make clean && make && make test
-# passed=52 failed=0
+# passed=58 failed=0
 ```
 
 
@@ -1801,4 +1801,31 @@ make clean && make && make test
 - `stdlib/sort.zx`: `arr_sort` (selection sort في المكان) و`arr_binary_search`
   على مصفوفة مرتّبة، وكلهم شغالين على `&array` + الطول.
 - الاختبار `tests/m9_stdlib_search_sort.zx` بيطلع `6 / -1 / 0 / 4 / 1 / 2 / 5 / 9 / 2 / -1`.
-- `make clean && make && make test` → `passed=52 failed=0`.
+- `make clean && make && make test` → `passed=58 failed=0`.
+
+---
+
+## 30) Milestone 10: parser fixes, UTF-8 identifiers, easy imports
+
+- **Unary fix:** `!x` and `~x` now compose with binary operators without
+  parentheses (`print(!5 + 1)`, `print(~5 & 3)`). The bootstrap compiler had
+  clobbered the outer precedence register (`r12`); it is saved/restored now.
+- **Self-host zero fix:** `emit_print_int` used a 32-bit `mov` for the output
+  buffer pointer and skipped the `'0'` digit. Both are corrected; `print(0)`
+  now works in `zvux0` and `zvux2`.
+- **Unicode identifiers:** both compilers accept UTF-8 bytes >= 128 in
+  identifiers, so Arabic/Greek/etc. names work: `let متغير = 41;`.
+- **Easy imports:** `import "math.zx"` now resolves against `stdlib/` as well
+  as the source directory and repo root. `tools/zvux` is a one-command driver:
+  bundle + compile + optionally run.
+- **Optional semicolons:** the self-hosted compiler inserts `;` at a newline
+  after a value or a closing delimiter, so one source style works in both
+  compilers. Explicit `;` remains valid.
+- Tests: 58 total (`passed=58 failed=0`), including Arabic identifiers,
+  optional semicolons, and unary/binary composition compiled by both `zvux0`
+  and `zvux2`.
+
+```bash
+bash tools/zvux demo.zx --run       # bundle, compile, run
+bash tools/zvux demo.zx -o demo.bin # bundle, compile only
+```

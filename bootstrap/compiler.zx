@@ -32,6 +32,7 @@ fn is_digit(c: i64) -> i64 {
 }
 
 fn is_ident_part(c: i64) -> i64 {
+    if (c >= 128) { return 1; }
     if (c >= 97) {
         if (c <= 122) { return 1; }
     }
@@ -231,6 +232,25 @@ fn lex_one(ctx: i64) -> i64 {
     let c = get8(s, i);
     if (is_ws(c) == 1) {
         put32(ctx, 52, i + 1);
+        // Automatic semicolon insertion: a newline after a value or a
+        // closing delimiter terminates the statement. Explicit ';' still
+        // works, and an extra ';' is parsed as an empty statement.
+        if (c == 10) {
+            let cnt = get32(ctx, 0);
+            if (cnt > 0) {
+                let pk = tok(ctx, cnt - 1, 0);
+                let semi = 0;
+                if (pk == 1) { semi = 1; }
+                if (pk == 2) { semi = 1; }
+                if (pk == 3) { semi = 1; }
+                if (pk == 5) { semi = 1; }
+                if (pk == 7) { semi = 1; }
+                if (pk == 29) { semi = 1; }
+                if (semi == 1) {
+                    add_token(ctx, 8, 0, 0);
+                }
+            }
+        }
         return 0;
     }
     if (c == 47) {
@@ -1057,9 +1077,9 @@ fn emit_print_int(ctx: i64) -> i64 {
     emit8(ctx, 199); emit8(ctx, 69); emit8(ctx, 236); emit32(ctx, 0);
     emit8(ctx, 131); emit8(ctx, 125); emit8(ctx, 248); emit8(ctx, 0);
     emit8(ctx, 15); emit8(ctx, 133); let pz = new_patch(ctx, 0);
-    emit8(ctx, 139); emit8(ctx, 77); emit8(ctx, 240);
+    emit8(ctx, 72); emit8(ctx, 139); emit8(ctx, 77); emit8(ctx, 240);
     emit8(ctx, 198); emit8(ctx, 1); emit8(ctx, 48);
-    emit8(ctx, 255); emit8(ctx, 69); emit8(ctx, 240);
+    emit8(ctx, 255); emit8(ctx, 77); emit8(ctx, 240);
     emit8(ctx, 255); emit8(ctx, 69); emit8(ctx, 236);
     emit8(ctx, 233); let pd = new_patch(ctx, 0);
     patch_here(ctx, pz);
