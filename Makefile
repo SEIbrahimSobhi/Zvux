@@ -44,6 +44,10 @@ build/m17_bounds.a64: build/zvux-arm64 tests/m17_bounds.zx
 	$(RUN) ./build/zvux-arm64 tests/m17_bounds.zx -o build/m17_bounds.a64
 	chmod +x build/m17_bounds.a64
 
+build/m18_for.a64: build/zvux-arm64 tests/m18_for.zx
+	$(RUN) ./build/zvux-arm64 tests/m18_for.zx -o build/m18_for.a64
+	chmod +x build/m18_for.a64
+
 test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64 build/m16_arm64_fn.a64 build/m17_bounds.a64
 	qemu-aarch64-static build/m11_arm64.a64
 	qemu-aarch64-static build/m12_arm64_data.a64
@@ -66,11 +70,15 @@ build/m15_wasm_fn.wasm: build/zvux-wasm tests/m15_wasm_fn.zx
 build/m17_bounds.wasm: build/zvux-wasm tests/m17_bounds.zx
 	$(RUN) ./build/zvux-wasm tests/m17_bounds.zx -o build/m17_bounds.wasm
 
-test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm
+build/m18_for.wasm: build/zvux-wasm tests/m18_for.zx
+	$(RUN) ./build/zvux-wasm tests/m18_for.zx -o build/m18_for.wasm
+
+test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm build/m18_for.wasm build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm
 	bash tests/check_wasm.sh build/m13_wasm.wasm
 	bash tests/check_wasm.sh build/m14_wasm_data.wasm
 	bash tests/check_wasm.sh build/m15_wasm_fn.wasm
 	bash tests/check_wasm.sh build/m17_bounds.wasm
+	bash tests/check_wasm.sh build/m18_for.wasm
 
 bench: build/zvux0
 	bash tests/bench.sh $(N)
@@ -151,3 +159,13 @@ inspect-m6: build/zvux3
 
 clean:
 	rm -rf build
+
+EXAMPLES := $(wildcard examples/*.zx)
+
+examples: build/zvux0 $(EXAMPLES)
+	mkdir -p build/examples
+	@for f in $(EXAMPLES); do n=$$(basename $$f .zx); \
+		$(RUN) ./build/zvux0 $$f -o build/examples/$$n && \
+		chmod +x build/examples/$$n && \
+		echo "--- $$n ---" && $(RUN) build/examples/$$n; \
+	done

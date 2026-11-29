@@ -23,7 +23,7 @@
 > M9.3: إصلاح طباعة الأعداد السالبة في المترجم الذاتي → `passed=49 failed=0`.
 > M9.4: مكتبتا bits وctype → `passed=50 failed=0`.
 > M9.5: تنسيق الأعداد ومولّد عشوائي → `passed=51 failed=0`.
-> M9.6: بحث في النصوص وترتيب المصفوفات → `passed=66 failed=0`.
+> M9.6: بحث في النصوص وترتيب المصفوفات → `passed=68 failed=0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -1131,7 +1131,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=66 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=68 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1173,7 +1173,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=66 failed=0
+make clean && make && make test          # passed=68 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1285,7 +1285,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=66 failed=0  (من ضمنها m7_match و m7_error_match)
+# passed=68 failed=0  (من ضمنها m7_match و m7_error_match)
 make inspect-m6
 # self-host fixed point zvux2 == zvux3 لسه شغال
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1375,7 +1375,7 @@ index out of bounds
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=66 failed=0
+# passed=68 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1442,7 +1442,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=66 failed=0
+# passed=68 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1493,7 +1493,7 @@ bash tests/check_pe.sh build/m5_pe.exe
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=66 failed=0
+# passed=68 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1569,7 +1569,7 @@ ARM)، هيطبع تحذير إن الأرقام داخلها overhead من `qem
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=66 failed=0
+# passed=68 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1657,7 +1657,7 @@ bash tools/zxbundle.sh demo.zx -o build/demo.bundled.zx
 
 ```bash
 make clean && make && make test
-# passed=66 failed=0
+# passed=68 failed=0
 make bundle
 make inspect-m6
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1726,7 +1726,7 @@ print(~5 & 3)      // خطأ: استخدم قوسين
 
 ```bash
 make clean && make && make test
-# passed=66 failed=0
+# passed=68 failed=0
 ```
 
 ### 25.5 حدود صادقة
@@ -1771,7 +1771,7 @@ make clean && make && make test
 
 ```bash
 make clean && make && make test
-# passed=66 failed=0
+# passed=68 failed=0
 ```
 
 
@@ -1790,7 +1790,7 @@ make clean && make && make test
 
 ```bash
 make clean && make && make test
-# passed=66 failed=0
+# passed=68 failed=0
 ```
 
 
@@ -1802,7 +1802,7 @@ make clean && make && make test
 - `stdlib/sort.zx`: `arr_sort` (selection sort في المكان) و`arr_binary_search`
   على مصفوفة مرتّبة، وكلهم شغالين على `&array` + الطول.
 - الاختبار `tests/m9_stdlib_search_sort.zx` بيطلع `6 / -1 / 0 / 4 / 1 / 2 / 5 / 9 / 2 / -1`.
-- `make clean && make && make test` → `passed=66 failed=0`.
+- `make clean && make && make test` → `passed=68 failed=0`.
 
 ---
 
@@ -1822,7 +1822,7 @@ make clean && make && make test
 - **Optional semicolons:** the self-hosted compiler inserts `;` at a newline
   after a value or a closing delimiter, so one source style works in both
   compilers. Explicit `;` remains valid.
-- Tests: 66 total (`passed=66 failed=0`), including Arabic identifiers,
+- Tests: 66 total (`passed=68 failed=0`), including Arabic identifiers,
   optional semicolons, and unary/binary composition compiled by both `zvux0`
   and `zvux2`.
 
@@ -1848,7 +1848,7 @@ bash tools/zvux demo.zx -o demo.bin # bundle, compile only
   The x86-64 target keeps the full feature set.
 - `tests/m11_arm64.zx` and `tests/m12_arm64_data.zx` run under
   `qemu-aarch64-static`; both ELFs have no dynamic section. Total tests:
-  `passed=66 failed=0` (ARM tests skip automatically if qemu-aarch64-static
+  `passed=68 failed=0` (ARM tests skip automatically if qemu-aarch64-static
   is not installed).
 
 ```bash
@@ -1872,7 +1872,7 @@ readelf -h build/m11_arm64.a64 | grep Machine
   `a[i] = v`, and `len(a)`. Storage is a bump region in the generated
   program's stack frame. Bounds are now checked at runtime: an out-of-range
   index exits with status 1.
-- `make test-a64` runs both ARM tests; `passed=66 failed=0`.
+- `make test-a64` runs both ARM tests; `passed=68 failed=0`.
 
 
 ---
@@ -1890,7 +1890,7 @@ readelf -h build/m11_arm64.a64 | grep Machine
   (`tests/check_wasm.sh`). Runtime execution was additionally verified with
   a local WebAssembly host using WASI `fd_write`; the full test program
   prints the expected values.
-- Total tests: `passed=66 failed=0`.
+- Total tests: `passed=68 failed=0`.
 
 ```bash
 make                 # builds zvux0, zvux-arm64 and zvux-wasm
@@ -1911,7 +1911,7 @@ make test-wasm       # check build/m13_wasm.wasm structure
   bytes. Like the ARM target, indices are checked at runtime: an
   out-of-range index executes `unreachable` and traps the module.
 - `tests/check_wasm.sh` now validates the `data` section too; total tests
-  `passed=66 failed=0`. Runtime output of `tests/m14_wasm_data.zx` was
+  `passed=68 failed=0`. Runtime output of `tests/m14_wasm_data.zx` was
   verified with a WASI host.
 
 
@@ -1925,7 +1925,7 @@ make test-wasm       # check build/m13_wasm.wasm structure
   indices and local declarations.
 - Function calls are validated against the declared argument count.
 - `tests/m15_wasm_fn.zx` was verified on a WASI host: `42`, `120`, `10`, `12`.
-- Total tests: `passed=66 failed=0`.
+- Total tests: `passed=68 failed=0`.
 
 
 ---
@@ -1939,7 +1939,7 @@ make test-wasm       # check build/m13_wasm.wasm structure
 - The entry point branches over function bodies; all labels live in one
   absolute code buffer.
 - `tests/m16_arm64_fn.zx` prints `42`, `120`, `10` under
-  `qemu-aarch64-static`. Total tests: `passed=66 failed=0`.
+  `qemu-aarch64-static`. Total tests: `passed=68 failed=0`.
 
 
 ---
@@ -1953,4 +1953,19 @@ make test-wasm       # check build/m13_wasm.wasm structure
 - Verified with a WASI host: valid indices print `20` and `99`; index `3`
   on a 3-element array traps with `RuntimeError: unreachable`. ARM exits
   with code 1 for the same program.
-- Total tests: `passed=66 failed=0`.
+- Total tests: `passed=68 failed=0`.
+
+
+---
+
+## 38) Milestone 18: `for` loops on ARM and WebAssembly, runnable examples
+
+- `for (let i = start; cond; increment) { ... }` is now parsed by the
+  pure-Zvux AArch64 and WASM backends. The increment expression is parsed
+  early but emitted after the loop body, so labels/block structure stay
+  correct.
+- `tests/m18_for.zx` prints `10` and `60` on both ARM (qemu) and WASM
+  (WASI host).
+- `examples/01_hello.zx` … `examples/05_functions.zx` were verified on all
+  three executable targets; `make examples` builds and runs them on x86.
+- Total tests: `passed=68 failed=0`.

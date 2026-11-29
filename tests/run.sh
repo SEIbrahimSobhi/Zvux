@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (M1-M17: x86-64, PE, self-host, AArch64, WASM).
+# ZVUX acceptance tests (M1-M18: x86-64, PE, self-host, AArch64, WASM).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -318,6 +318,7 @@ expect_aarch64 m11_arm64 $'42\n245\n5\n0\n-28\n1\n0\n1\n1\n2\n0\n1\n2\n21\n5\n5\
 expect_aarch64 m12_arm64_data $'sum=60\nlen=3\n40\nsci: مرحبا'
 expect_aarch64 m16_arm64_fn $'42\n120\n10'
 expect_aarch64 m17_bounds $'20\n99'
+expect_aarch64 m18_for $'10\n60'
 
 expect_wasm() {
     local log="build/m13_wasm.log" bin="build/m13_wasm.wasm"
@@ -386,6 +387,22 @@ expect_wasm() {
         pass=$((pass+1))
     else
         echo "FAIL m17_bounds: bad module structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
+
+    local bin5="build/m18_for.wasm"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-wasm tests/m18_for.zx -o "$bin5" >>"$log" 2>&1; then
+        echo "FAIL m18_for: cannot compile test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_wasm.sh "$bin5" >>"$log" 2>&1; then
+        echo "PASS m18_for (for loops, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m18_for: bad module structure"
         cat "$log"
         fail=$((fail+1))
     fi

@@ -203,6 +203,7 @@ fn lex(ctx: i64) -> i64 {
                         if (h == 2054634878) { k = 104; }
                         if (h == 2561084262) { k = 105; }
                         if (h == 3881817832) { k = 106; }
+                        if (h == 3735973052) { k = 113; }
                         if (h == 3099409264) { k = 107; }
                         if (h == 2004302029) { k = 108; }
                         if (h == 3910550021) { k = 109; }
@@ -869,6 +870,42 @@ fn parse_stmt(ctx: i64) -> i64 {
         let end = new_label(ctx);
         emit_cbz(ctx, 0, end);
         parse_block(ctx);
+        emit_b(ctx, start);
+        set_label(ctx, end);
+        return 0;
+    }
+    if (k == 113) {
+        advance(ctx);
+        expect(ctx, 4);
+        expect(ctx, 100);
+        let nm = tok(ctx, get64(ctx, 16), 1);
+        advance(ctx);
+        expect(ctx, 16);
+        parse_expr(ctx, 1);
+        expect(ctx, 8);
+        let slot = newvar(ctx, nm);
+        emit32(ctx, ins_strx(0, 31, var_off(slot)));
+        let start = new_label(ctx);
+        set_label(ctx, start);
+        parse_expr(ctx, 1);
+        expect(ctx, 8);
+        let end = new_label(ctx);
+        emit_cbz(ctx, 0, end);
+        let saved = get64(ctx, 16);
+        while (tok(ctx, get64(ctx, 16), 0) != 5) { advance(ctx); }
+        expect(ctx, 5);
+        parse_block(ctx);
+        let after = get64(ctx, 16);
+        put64(ctx, 16, saved);
+        let inm = tok(ctx, get64(ctx, 16), 1);
+        advance(ctx);
+        expect(ctx, 16);
+        parse_expr(ctx, 1);
+        expect(ctx, 5);
+        let islot = findvar(ctx, inm);
+        if (islot == 0 - 1) { die("unknown variable"); }
+        put64(ctx, 16, after);
+        emit32(ctx, ins_strx(0, 31, var_off(islot)));
         emit_b(ctx, start);
         set_label(ctx, end);
         return 0;

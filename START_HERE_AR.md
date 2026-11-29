@@ -20,7 +20,7 @@ Zvux لغة برمجة صغيرة سريعة، هدفها إن البرنامج 
 | Linux AArch64 | ELF64 بتعليمات ARMv8 مكتوبة بالإيد | نواة + نصوص + مصفوفات + دوال |
 | Web | wasm32 + WASI | نواة + نصوص + مصفوفات + دوال |
 
-الاختبارات: `passed=66 failed=0`.
+الاختبارات: `passed=68 failed=0`.
 
 ---
 
@@ -54,10 +54,10 @@ make test
 
 ```
 ----
-passed=66 failed=0
+passed=68 failed=0
 ```
 
-لو شفت `passed=66 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=68 failed=0` يبقى كل حاجة تمام.
 
 الأدوات اللي اتولدت في `build/`:
 
@@ -250,5 +250,5 @@ git push "https://<TOKEN>@github.com/SEIbrahimSobhi/Zvux.git" main:main
 
 ---
 
-**الخلاصة:** نزّل → `make clean && make && make test` → لو `passed=66 failed=0`
+**الخلاصة:** نزّل → `make clean && make && make test` → لو `passed=68 failed=0`
 يبقى تقدر تبدأ تكتب `hello.zx` وتشغّله بالأوامر فوق. وأنا معاك في أي خطوة.
