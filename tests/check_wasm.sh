@@ -22,7 +22,7 @@ if [ "$size" -lt 128 ]; then
 fi
 
 # Section ids must appear in ascending order: 1 type, 2 import, 3 function,
-# 5 memory, 7 export, 10 code.  A tiny Bash LEB128 reader does the walk.
+# 5 memory, 7 export, 10 code, 11 data.  A tiny Bash LEB128 reader does the walk.
 ids=""
 i=8
 while [ "$i" -lt "$size" ]; do
@@ -44,7 +44,7 @@ while [ "$i" -lt "$size" ]; do
 done
 
 case "$ids" in
-    " 1 2 3 5 7 10") ;;
+    " 1 2 3 5 7 10 11") ;;
     *)
         echo "FAIL wasm: unexpected section order:$ids"
         exit 1

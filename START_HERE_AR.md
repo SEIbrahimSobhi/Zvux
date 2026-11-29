@@ -18,9 +18,9 @@ Zvux لغة برمجة صغيرة سريعة، هدفها إن البرنامج 
 | Linux x86-64 | ELF64 بـ syscalls مباشرة | كامل |
 | Windows x86-64 | PE32+ يستورد KERNEL32.DLL | هيكلياً (التشغيل لسه محتاج تجربة منك على Windows) |
 | Linux AArch64 | ELF64 بتعليمات ARMv8 مكتوبة بالإيد | نواة + نصوص + مصفوفات |
-| Web | wasm32 + WASI | نواة + حسابات وتحكم |
+| Web | wasm32 + WASI | نواة + نصوص + مصفوفات |
 
-الاختبارات: `passed=61 failed=0`.
+الاختبارات: `passed=62 failed=0`.
 
 ---
 
@@ -54,10 +54,10 @@ make test
 
 ```
 ----
-passed=61 failed=0
+passed=62 failed=0
 ```
 
-لو شفت `passed=61 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=62 failed=0` يبقى كل حاجة تمام.
 
 الأدوات اللي اتولدت في `build/`:
 
@@ -226,7 +226,7 @@ cmp build/zvux2 build/zvux3 && echo "fixed point OK"
 
 ## 9) تنبيه أمني مهم
 
-التوكن اللي اتبعت لي (`ghp_...`) استخدمته **فقط** جوّه رابط الـ push،
+التوكن اللي اتبعت لي استخدمته **فقط** جوّه رابط الـ push،
 وماتخزنش في أي ملف أو `.git/config`. لو غيّرت الـ remote بنفسك،
 **ما تحطش التوكن في الملف** — استخدمه في الأمر فقط:
 
@@ -240,7 +240,7 @@ git push "https://<TOKEN>@github.com/SEIbrahimSobhi/Zvux.git" main:main
 ## 10) إيه لسه تحت التطوير (بصراحة)
 
 - دوال (functions) على AArch64 وWASM.
-- نصوص ومصفوفات على WASM.
+- دوال على WASM.
 - Mach-O لـ macOS/iOS.
 - تشغيل PE على Windows لازم يتأكد منه صاحب الجهاز.
 - فحص حدود المصفوفات (bounds checks).
@@ -250,5 +250,5 @@ git push "https://<TOKEN>@github.com/SEIbrahimSobhi/Zvux.git" main:main
 
 ---
 
-**الخلاصة:** نزّل → `make clean && make && make test` → لو `passed=61 failed=0`
+**الخلاصة:** نزّل → `make clean && make && make test` → لو `passed=62 failed=0`
 يبقى تقدر تبدأ تكتب `hello.zx` وتشغّله بالأوامر فوق. وأنا معاك في أي خطوة.
