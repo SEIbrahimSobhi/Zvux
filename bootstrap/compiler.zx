@@ -1084,9 +1084,10 @@ fn emit_print_int(ctx: i64) -> i64 {
     emit8(ctx, 255); emit8(ctx, 69); emit8(ctx, 240);
     emit8(ctx, 131); emit8(ctx, 125); emit8(ctx, 228); emit8(ctx, 0);
     emit8(ctx, 15); emit8(ctx, 132); let pn = new_patch(ctx, 0);
-    emit8(ctx, 72); emit8(ctx, 255); emit8(ctx, 207);
     emit8(ctx, 72); emit8(ctx, 139); emit8(ctx, 125); emit8(ctx, 240);
+    emit8(ctx, 72); emit8(ctx, 255); emit8(ctx, 207);
     emit8(ctx, 198); emit8(ctx, 7); emit8(ctx, 45);
+    emit8(ctx, 72); emit8(ctx, 137); emit8(ctx, 125); emit8(ctx, 240);
     emit8(ctx, 255); emit8(ctx, 69); emit8(ctx, 236);
     patch_here(ctx, pn);
     emit8(ctx, 72); emit8(ctx, 139); emit8(ctx, 125); emit8(ctx, 240);

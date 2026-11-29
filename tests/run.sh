@@ -150,7 +150,7 @@ expect_pe m5_pe
 
 expect_ok_bundled m9_stdlib $'9\n3\n7\n10\n6\n1024\n1\n0\n5\n1\n0\n-1\n1\n121\nfrom stdlib' 0
 expect_ok_bundled m9_stdlib_array $'22\n9\n2\n1\n0\n4\n7\n4\n4\n5\n5' 0
-expect_ok m9_bitwise $'8\n14\n6\n255\n16\n15\n4\n1\n2' 0
+expect_ok m9_bitwise $'8\n14\n6\n-1\n16\n15\n-4\n1\n2' 0
 expect_pe m7_bounds_array
 expect_error m5_error_pe_syscall 'syscall stdlib is Linux-only' pe
 
@@ -222,7 +222,7 @@ expect_selfhost() {
 expect_selfhost
 
 expect_selfhost_bitwise() {
-    local name="m9_bitwise" expected=$'8\n14\n6\n255\n16\n15\n4\n1\n2'
+    local name="m9_bitwise" expected=$'8\n14\n6\n-1\n16\n15\n-4\n1\n2'
     local log="build/${name}.self.log" out="build/${name}.self.out" bin="build/${name}.self.bin"
     if ! timeout 60 "${RUN[@]}" ./build/zvux2 "tests/${name}.zx" -o "$bin" >"$log" 2>&1; then
         echo "FAIL self-host bitwise compile: $name"
