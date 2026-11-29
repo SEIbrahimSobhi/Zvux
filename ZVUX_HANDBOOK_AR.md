@@ -28,7 +28,7 @@
 | M5 | syscall stdlib + هدف PE32+ | 26 اختبار |
 | M6 | self-hosting (zvux1/zvux2) + builtins الذاكرة و argc/argv | 29 اختبار |
 
-M6 اكتمل:Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. اللي ورانا بعد كده تحسينات زي `match` وhex literals وفحص حدود وقت التشغيل.
+M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. اللي ورانا بعد كده تحسينات زي `match` وhex literals وفحص حدود وقت التشغيل.
 
 ---
 

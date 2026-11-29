@@ -35,14 +35,14 @@ exit(0)               // خروج برمز 0
 - لا semicolons إلزامية؛ أي مسافة/سطر جديد يفصل بين الجمل.
 - أولوية العمليات: `* / %` أعلى من `+ -`، والاقتران يساري (left-associative).
 
-### ما الذي **لم** يُنفَّذ بعد (مقصود، وليس TODO)
+### اللي كان لسه مش منفّذ في البداية (اتنفّذ كلُه الآن، مش TODO)
 
 - `if / else / while / for / fn / return` — تمّت في Milestone 2 (انظر القسم 11).
 - `str`, arrays, slices, pointers, structs → تمّت في Milestone 3 (انظر القسم 14).
 - `Result[T,E]`, null safety, Arena, comptime, diagnostics ملوّنة → تمّت في Milestone 4 (انظر القسم 15).
 - syscall stdlib كامل وPE32+ → Milestone 5.
-- `match` و deep-copy للـ Result وفحص حدود وقت التشغيل → Milestone 5/6.
-- إعادة كتابة المترجم بـ `.zx` والـ self-hosting → Milestone 6.
+- `match` و deep-copy للـ Result وفحص حدود وقت التشغيل → لسه ورانا بعد M6 (مش TODO، تحسينات مستقبلية).
+- إعادة كتابة المترجم بـ `.zx` والـ self-hosting → اكتملت في M6 (انظر القسم 17).
 
 ---
 
