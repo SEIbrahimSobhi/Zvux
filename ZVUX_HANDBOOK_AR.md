@@ -47,7 +47,7 @@ M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، وا
 
 ```bash
 sudo apt update
-sudo apt install -y git nasm binutils xxd build-essential python3
+sudo apt install -y git nasm binutils xxd build-essential
 uname -m
 ```
 
@@ -102,7 +102,7 @@ passed=49 failed=0
 ./prog
 
 ./build/zvux0 tests/m5_pe.zx -o prog.exe -t pe
-python3 tests/check_pe.py prog.exe
+bash tests/check_pe.sh prog.exe
 ```
 
 - لو ما كتبتش `-o`، المترجم هيطلّع `a.out`.
@@ -389,7 +389,7 @@ exit(0)
 
 ```bash
 ./build/zvux0 demo.zx -o demo.exe -t pe
-python3 tests/check_pe.py demo.exe
+bash tests/check_pe.sh demo.exe
 ```
 
 مثال:
@@ -442,7 +442,7 @@ syscall stdlib is Linux-only; rebuild with -t elf
 | `ZVUX_HANDBOOK_AR.md` | **هذا الملف** — الدليل العربي الموحّد |
 | `tests/*.zx` | أمثلة واختبارات M1–M6 (من ضمنها `m6_nested` و`m6_builtins` و`m6_smoke`) |
 | `tests/run.sh` | مشغّل الاختبارات |
-| `tests/check_pe.py` | فاحص هيكل PE32+ (للاختبار بس) |
+| `tests/check_pe.sh` | فاحص هيكل PE32+ (للاختبار بس) |
 | `assets/zvux-file.svg` | لوجو ملفات `.zx` (صفحة + برق + شارة الامتداد) |
 | `assets/README.md` | شرح اللوجو وطريقة استخدامه |
 | `tools/zxbundle.sh` | بيوسّع `import "..."` لملف `.zx` واحد |
@@ -476,7 +476,7 @@ ldd build/m4_result            # not a dynamic executable
 
 ```bash
 ./build/zvux0 tests/m5_pe.zx -o build/m5_pe.exe -t pe
-python3 tests/check_pe.py build/m5_pe.exe
+bash tests/check_pe.sh build/m5_pe.exe
 ```
 
 ---
@@ -492,7 +492,7 @@ python3 tests/check_pe.py build/m5_pe.exe
    - `./build/zvux0 tests/m7_match.zx -o mt && ./mt` → `9 / 5 / 11 / 7`.
    - `./build/zvux0 tests/m7_bounds_array.zx -o ba && ./ba` → `10 / 30 / index out of bounds` وكود الخروج `3`.
    - `./build/zvux0 tests/m7_literals.zx -o lit && ./lit` → `16 / 255 / 42 / 10 / 255 / 255`.
-7. جرّب `./build/zvux0 tests/m5_pe.zx -o m5.exe -t pe` ثم `python3 tests/check_pe.py m5.exe`.
+7. جرّب `./build/zvux0 tests/m5_pe.zx -o m5.exe -t pe` ثم `bash tests/check_pe.sh m5.exe`.
 8. انقل `m5.exe` لجهاز Windows وشغّله؛ المتوقع `zvux-pe / 7 / 9`.
 9. جرّب الـ self-hosting: `make build/zvux2` ثم `./build/zvux2 tests/m6_smoke.zx -o smoke && ./smoke` → المخرجات `123` وكود الخروج `7`.
 10. قيس الأداء على جهازك: `make bench N=5` (هنا في الـ sandbox الأرقام بـ qemu ومش ممثّلة).
@@ -536,7 +536,7 @@ python3 tests/check_pe.py build/m5_pe.exe
 (مفيش `0x...`)، ومفيش `&&`/`||`، ومفيش استدعاءات متداخلة جوّه بعض.
 
 > لغة Zvux نفسها ما فيها كود بلغات تانية. `compiler.zx` كله Zvux، و`stage0.asm` كله assembly.
-> مفيش بايثون ولا C ولا JS مستخدمين وقت الترجمة؛ بايثون موجود بس في `tests/check_pe.py` عشان يفحص الهيكل في الاختبارات.
+> مفيش بايثون ولا C ولا JS مستخدمين وقت الترجمة؛ بايثون موجود بس في `tests/check_pe.sh` عشان يفحص الهيكل في الاختبارات.
 
 ### 13.3 تخطيط البيانات الجديد (اتغير عن M1–M5)
 
@@ -600,7 +600,7 @@ make inspect-m6                       # readelf + نفس فحص PE بتاع M5
 2. `cd Zvux && make clean && make && make test` → `passed=49 failed=0`
 3. `make build/zvux2` ثم `cmp -s build/zvux2 build/zvux3` بعد توليع zvux3 → fixed point.
 4. `readelf -d build/zvux1` و`readelf -d build/zvux2` → `There is no dynamic section in this file.`
-5. افحص PE بـ `python3 tests/check_pe.py build/m5_pe.exe`.
+5. افحص PE بـ `bash tests/check_pe.sh build/m5_pe.exe`.
 6. أي سؤال أو fail، ابعت سطر الأمر ورسالة الخطأ كما هي من غير تعديل.
 
 ---
@@ -618,7 +618,7 @@ make inspect-m6                       # readelf + نفس فحص PE بتاع M5
 #    (دي حالة نادرة بتحصل بالـ Ctrl+S بالغلط وتسمى XOFF)
 
 # 2) افتح terminal تاني وشوف هل فيه عملية شغالة أصلاً:
-ps aux | grep -E 'make|zvux0|check_pe|python3' | grep -v grep
+ps aux | grep -E 'make|zvux0|check_pe' | grep -v grep
 ```
 
 لو مفيشprocesses، يبقى الـ `make test` خلص فعلاً وانت بس محتاج تطلع لآخر السطر:
@@ -640,7 +640,7 @@ passed=49 failed=0
 ```bash
 cd ~/Zvux
 ./build/zvux0 tests/m5_pe.zx -o build/m5_pe.exe -t pe; echo "compile=$?"
-python3 tests/check_pe.py build/m5_pe.exe; echo "pe=$?"
+bash tests/check_pe.sh build/m5_pe.exe; echo "pe=$?"
 ./build/zvux0 tests/m5_error_pe_syscall.zx -o /tmp/x.exe -t pe; echo "err=$?"
 ```
 
@@ -652,12 +652,6 @@ PE32+ structure OK: build/m5_pe.exe bytes: 2560
 pe=0
 syscall stdlib is Linux-only; rebuild with -t elf
 err=1
-```
-
-لو `python3` مش موجود، ثبّته:
-
-```bash
-sudo apt install -y python3
 ```
 
 ### 14.3 عزل باقي اختبارات M6 باليد
@@ -804,7 +798,7 @@ make clean && make && make test        # passed=49 failed=0
 وعملنا محاكاة لتخريب `rcx` زي اللي بيحصل على CPU حقيقي:
 
 ```text
-simulated rcx clobber → PE compile OK → 2560 bytes → check_pe.py OK
+simulated rcx clobber → PE compile OK → 2560 bytes → check_pe.sh OK
 simulated ENOSPC (-28) → diagnostic: write failed while padding output
 ```
 
@@ -921,7 +915,7 @@ make clean && make && make test
 # passed=30 failed=0
 make inspect-m6
 # self-host fixed point لسه شغال
-python3 tests/check_pe.py build/m5_pe.exe
+bash tests/check_pe.sh build/m5_pe.exe
 # PE32+ structure OK
 ```
 
@@ -1065,7 +1059,7 @@ make clean && make && make test
 # passed=49 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
-python3 tests/check_pe.py build/m5_pe.exe
+bash tests/check_pe.sh build/m5_pe.exe
 # PE32+ structure OK: build/m5_pe.exe bytes: 2560
 readelf -d build/zvux2
 # There is no dynamic section in this file.
@@ -1208,7 +1202,7 @@ make clean && make && make test
 # passed=49 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
-python3 tests/check_pe.py build/m5_pe.exe
+bash tests/check_pe.sh build/m5_pe.exe
 # PE32+ structure OK
 ```
 
@@ -1293,7 +1287,7 @@ make clean && make && make test
 # passed=49 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
-python3 tests/check_pe.py build/m5_pe.exe
+bash tests/check_pe.sh build/m5_pe.exe
 # PE32+ structure OK
 ```
 
@@ -1368,7 +1362,7 @@ make clean && make && make test
 # passed=49 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
-python3 tests/check_pe.py build/m5_pe.exe
+bash tests/check_pe.sh build/m5_pe.exe
 # PE32+ structure OK: build/m5_pe.exe bytes: 2560
 readelf -d build/zvux2
 # There is no dynamic section in this file.
@@ -1383,7 +1377,7 @@ readelf -d build/zvux2
 - **M9.1/M9.2**: خلصوا (مكتبة + Bitwise).
 - **M9.3**: خلص (إصلاح طباعة السالب).
 - **M9.4+**: لسه (أهداف معمارية إضافية).
-- التشغيل على Windows لسه خطوة بتاعتك؛ الـ PE اتتحقق هيكلياً بـ `check_pe.py`.
+- التشغيل على Windows لسه خطوة بتاعتك؛ الـ PE اتتحقق هيكلياً بـ `check_pe.sh`.
 
 
 ---
@@ -1455,7 +1449,7 @@ make clean && make && make test
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
-python3 tests/check_pe.py build/m5_pe.exe
+bash tests/check_pe.sh build/m5_pe.exe
 # PE32+ structure OK
 readelf -d build/zvux2
 # There is no dynamic section in this file.
@@ -1464,7 +1458,7 @@ readelf -d build/zvux2
 ### 22.6 اللي لسه
 
 M9.1 وM9.2 خلصوا. أهداف معمارية إضافية (AArch64/Mach-O) لسه. والتشغيل الحقيقي على Windows خطوة بتاعتك؛
-الـ PE اتأكد هيكلياً بـ `check_pe.py`، مش بتشغيل فعلي على Windows من هنا.
+الـ PE اتأكد هيكلياً بـ `check_pe.sh`، مش بتشغيل فعلي على Windows من هنا.
 
 
 ---
@@ -1506,7 +1500,7 @@ builtins للنظام (زي `write` و`get8`) بس مفيش ملفات مكتب�
 
 ### 24.2 إزاي الـ import شغال
 
-كتبت أداة `tools/zxbundle.sh` — bash خالص، مفيش Python ولا حزم:
+كتبت أداة `tools/zxbundle.sh` — bash خالص، من غير أي لغة تانية ولا حزم:
 
 ```zvux
 import "stdlib/std.zx"
@@ -1635,3 +1629,34 @@ print(~5 & 3);      // خطأ "unexpected token"
 دلوقتي إحنا في وضع الإنشاء وخلصنا M9.1 وM9.2. الخطوة اللي بعدها:
 توسيع المكتبة (Result helpers / إدخال/إخراج) وبعدين نبدأ مرحلة التطوير
 اللي انت عايزها.
+
+
+---
+
+## 26) سياسة "لغتي هي لغتي" ✅
+
+انت قلت إنك مش عايز أي لغة تانية تدخل في لغتك، وده اتنفّذ حرفياً:
+
+| الملف | اللغة | إيه دوره؟ |
+|---|---|---|
+| `bootstrap/stage0.asm` | assembly نقي | المترجم التمهيدي |
+| `bootstrap/compiler.zx` | **Zvux فقط** | المترجم اللي بيترجم نفسه |
+| `stdlib/*.zx` | **Zvux فقط** | المكتبة القياسية |
+| `tests/*.zx` | **Zvux فقط** | الاختبارات والأمثلة |
+| `tests/check_pe.sh` | Bash | فاحص هيكل PE للاختبار بس |
+| `tests/bench.sh` | Bash | مقاييس الأداء بس |
+| `tools/zxbundle.sh` | Bash | أداة بناء للاستيراد بس |
+| `Makefile` | Make | أوامر البناء بس |
+
+**مفيش ولا ملف `.py` في الريبو.** فاحص الـ PE كان مكتوب بـ Python،
+واتشال واتكتب تاني بـ Bash/`xxd`، واسمه دلوقتي `tests/check_pe.sh`،
+ونفس الفحص بيتعمل بالظبط:
+
+```bash
+bash tests/check_pe.sh build/m5_pe.exe
+# PE32+ structure OK: build/m5_pe.exe bytes: 2560
+```
+
+الـ Bash والـ Make دول أدوات بس ورا الكواليس، مش جزء من لغة Zvux،
+ومش موجودين في أي برنامج بيطلّعه المترجم. البرنامج الناتج x86-64 خالص،
+بsyscalls مباشرة، من غير libc ولا linker ولا runtime.

@@ -76,7 +76,7 @@ build/m4_result: build/zvux0 tests/m4_result.zx
 inspect-m5: build/m5_fileio build/m5_pe.exe
 	readelf -h -l build/m5_fileio
 	readelf -d build/m5_fileio
-	python3 tests/check_pe.py build/m5_pe.exe
+	bash tests/check_pe.sh build/m5_pe.exe
 
 build/m5_fileio: build/zvux0 tests/m5_fileio.zx
 	$(RUN) ./build/zvux0 tests/m5_fileio.zx -o build/m5_fileio
@@ -98,7 +98,7 @@ inspect-m6: build/zvux3
 	readelf -h -l build/zvux2
 	readelf -d build/zvux2
 	cmp -s build/zvux2 build/zvux3 && echo "self-host fixed point: zvux2 == zvux3"
-	python3 tests/check_pe.py build/m5_pe.exe
+	bash tests/check_pe.sh build/m5_pe.exe
 
 clean:
 	rm -rf build

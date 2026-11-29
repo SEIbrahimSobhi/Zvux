@@ -135,8 +135,8 @@ expect_pe() {
         fail=$((fail+1))
         return
     fi
-    if python3 tests/check_pe.py "$exe" >"build/${name}.pe.out" 2>&1 \
-       && python3 tests/check_pe.py "$rev" >"build/${name}.pe.rev.out" 2>&1; then
+    if bash tests/check_pe.sh "$exe" >"build/${name}.pe.out" 2>&1 \
+       && bash tests/check_pe.sh "$rev" >"build/${name}.pe.rev.out" 2>&1; then
         echo "PASS $name -> PE32+ headers, imports, Win64 calls and -t/-o order verified"
         pass=$((pass+1))
     else
