@@ -74,7 +74,7 @@ make test
 passed=29 failed=0
 ```
 
-لو شفت `passed=26 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=29 failed=0` يبقى كل حاجة تمام.
 
 ---
 
