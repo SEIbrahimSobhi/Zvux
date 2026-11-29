@@ -1,16 +1,17 @@
-# Zvux — Milestone 4 (v0.4): comptime و Result و Arena والتشخيص الملوّن #
+# Zvux — v1.0 (M1–M6): من assembly نقي إلى مترجم يترجم نفسه #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
-هذا المستودع يحتوي على **Stage-0 bootstrap compiler** مكتمل لـ Milestone 1 وMilestone 2 وMilestone 3 وMilestone 4.
+هذا المستودع يحتوي على **Stage-0 bootstrap compiler** مكتمل لـ M1–M6، ومعاه مترجم ثانٍ مكتوب بـ Zvux نفسه (`bootstrap/compiler.zx`) بيحقق الـ self-hosting.
 مكتوب بلغة تجميع x86-64 فقط، ويُجمَّع مباشرة إلى ملف ELF64 التنفيذي `build/zvux0`
-دون أي linker أو libc أو LLVM أو مترجم خارجي للغة الهدف.
+دون أي linker أو libc أو LLVM أو GCC أو Clang أو أي مترجم خارجي للغة الهدف.
 
 > بوابة M1 اكتملت: `passed=6 failed=0`، ثم حصلت على موافقتك للانتقال إلى M2.
 > بوابة M2 اكتملت: `passed=11 failed=0`، ثم حصلت على موافقتك للانتقال إلى M3.
 > بوابة M3 اكتملت: `passed=15 failed=0`، ثم حصلت على موافقتك للانتقال إلى M4.
 > بوابة M4 الآن: `passed=22 failed=0`.
-> بوابة M5 الآن: `passed=26 failed=0`.
+> بوابة M5 اكتملت: `passed=26 failed=0`.
+> بوابة M6 الآن: `passed=29 failed=0` وفيها نقطة ثبات (fixed point) `zvux2 == zvux3`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -94,7 +95,7 @@ readelf -h -l build/zvux0
 | `0x40` | `0x400040` | Program header #1 (`PT_LOAD`, `R+X`) |
 | `0x78` | `0x400078` | Program header #2 (`PT_LOAD`, `R+W`) |
 | `0xB0` | `0x4000B0` | أول تعليمة (`_start`) / `e_entry` |
-| بعد الكود، بمحاذاة `0x1000` | `0x401000` | بيانات النصوص + كومة التخصيص |
+| بعد الكود، بمحاذاة `0x1000` | `0x800000` | بيانات النصوص + كومة التخصيص (8 MiB) |
 
 ### ELF header — 64 بايت
 
@@ -133,15 +134,15 @@ readelf -h -l build/zvux0
 | `0x78` | `p_type` | `1` = `PT_LOAD` |
 | `0x7C` | `p_flags` | `6` = `PF_R|PF_W` |
 | `0x80` | `p_offset` | `align_up(0xB0 + code_len, 0x1000)` |
-| `0x88` | `p_vaddr` | `0x401000` |
-| `0x90` | `p_paddr` | `0x401000` |
+| `0x88` | `p_vaddr` | `0x800000` |
+| `0x90` | `p_paddr` | `0x800000` |
 | `0x98` | `p_filesz` | طول صورة البيانات (نصوص + تخصيصات ثابتة) |
-| `0xA0` | `p_memsz` | `0x10000` (64 KiB للبيانات + الكومة) |
+| `0xA0` | `p_memsz` | `0x800000` (8 MiB للبيانات + الكومة) |
 | `0xA8` | `p_align` | `0x1000` |
 
 شرط النواة `p_offset % align == p_vaddr % align` متحقق في القسمين معاً.
 
-أول 8 بايت في قسم البيانات هي **مؤشر الكومة** (heap bump pointer)، يبدأ عند الإزاحة 8.
+أول 8 بايت في قسم البيانات هي **مؤشر الكومة** (heap bump pointer)، وبعدها `argc` عند 8 و`argv` عند 16، والبيانات تبدأ من الإزاحة 24.
 كل تخصيص (نص، مصفوفة، شريحة، struct) يأخذ بايتات من هذه الكومة مباشرةً،
 بدون `malloc` وبدون libc.
 
@@ -536,7 +537,7 @@ print(2 * fact(4))         // 48
 |---|---|---|
 | Linux x86-64 | ELF64 | ✅ جاهز الآن |
 | Linux ARM64 (مثل Raspberry Pi) | ELF64 AArch64 | ⏳ يحتاج backend جديد |
-| Windows x86-64 | PE32+ | ⏳ يحتاج backend جديد |
+| Windows x86-64 | PE32+ | ✅ جاهز من Stage-0 (`-t pe`)، والتشغيل الفعلي على Windows خطوة بتاعتك |
 | macOS x86-64 / Apple Silicon | Mach-O | ⏳ يحتاج backend جديد |
 | المتصفح / JVM | WASM / bytecode | ⏳ مشروع منفصل |
 
@@ -545,7 +546,8 @@ print(2 * fact(4))         // 48
 1. نفصل **الواجهة الأمامية** (lexer/parser/AST) عن **الخلفية** (emitter).
 2. نضيف backend لـ AArch64 ثم PE32+ ثم Mach-O، وكل واحد يولّد نفس لغة Zvux.
 3. نضيف ملف `target` في سطر الأوامر: `zvux0 app.zx -o app --target linux-arm64`.
-4. في M6، حين يصبح المترجم مكتوباً بـ `.zx` نفسه، لن يقتصر على خلفية x86 واحدة.
+4. في M6 فعلًا بقى المترجم مكتوباً بـ `.zx` نفسه (`bootstrap/compiler.zx`)، لكن خلفيته لسه x86-64/ELF.
+5. PE32+ اتضاف في M5 كخلفية ثانية؛ AArch64 وMach-O لسه مش مدعومين.
 
 > بمعنى أدق: "اللغة" نفسها محايدة، لكن "الملف التنفيذي" مرتبط بالنظام.
 > ما لم نكتب backend لهدف معيّن، فالبرنامج لن يعمل هناك. هذا هو السبب الذي يجعل
@@ -570,7 +572,7 @@ cd zvux
 # 3) ابنِ المترجم الأساسي
 make
 
-# 4) شغّل كل الاختبارات (المفروض 11 ناجحة و0 فاشلة)
+# 4) شغّل كل الاختبارات (المفروض 29 ناجحة و0 فاشلة)
 make test
 
 # 5) جرّب مثالاً بنفسك
@@ -671,7 +673,7 @@ exit(0)
   - `[base+0]` = مؤشر 64-بت إلى أول عنصر،
   - `[base+8]` = الطول (dword).
   `len(s)` يقرأ `[base+8]`؛ و`s[i]` يحمّل المؤشر من `[base+0]` ثم يضيف `i*8`.
-- **النص** يُكتب في قسم البيانات (`0x401000`) بايتاته مع `NUL` في النهاية؛
+- **النص** يُكتب في قسم البيانات (`0x800000`) بايتاته مع `NUL` في النهاية؛
   المتغير نفسه يحمل عنوان البداية (8 بايت) والطول (4 بايت). `print(str)` يستدعي
   روتينة `LBL_PRINT_STR` التي تنفّذ `sys_write(1, ptr, len)` ثم يكتب `\n`.
 - **المؤشر** يُخزَّن دائماً بـ `mov [rbp+disp32],rax` (48-bit تعليمة `REX.W`)
@@ -701,7 +703,7 @@ exit(0)
 14. `E4` (`mov eax,imm32`) يصفّر `rax`؛ تسميات الدوال الديناميكية تُحفظ في `r8` قبل `CALL_LABEL`.
 15. استدعاءات الدوال المتداخلة تحفظ hash الدالة وعدد الوسائط على مكدس Stage-0.
 16. `emit_functions` يعيد تحميل `G_FUNC_COUNT` في كل دورة.
-17. `phdr2` في Stage-0 يبقى عند `0x405000`؛ وضعه عند `0x401000` كان يغطي كود Stage-0.
+17. `phdr2` في Stage-0 اتنقل لـ `0x500000`؛ وضعه عند `0x401000` كان يغطي كود Stage-0.
 
 ### 14.5 أوامر تفقّد M3 على Kali x86-64
 
@@ -843,12 +845,12 @@ exit(0)
 
 الآلية:
 
-- أول 8 بايت في صورة البيانات (`0x401000`) هي مؤشر الـ bump الحالي.
+- أول 8 بايت في صورة البيانات (`0x800000`) هي مؤشر الـ bump الحالي، وبعدها `argc`/`argv`.
 - `write_output` بيعيّنه على نهاية بيانات النص/المصفوفات بعد الـ align على 16.
 - روتين `LBL_ALLOC` و`LBL_ALLOC_ZERO` بيضيفوا الحجم ويقربوه لأقرب مضاعف 8، ثم يخزّنوا
   المؤشر الجديد ويرجّعوا المؤشر القديم في `rax`.
 - مفيش `free`، مفيش `mmap` وقت التشغيل، مفيش `malloc`، مفيش libc. المساحة المتاحة هي
-  `p_memsz = 0x10000` في الـ PT_LOAD التاني (64 KiB تقريباً).
+  `p_memsz = 0x800000` في الـ PT_LOAD التاني (8 MiB).
 
 مثال (انتبه للـ `;` — شوف 15.6):
 
@@ -916,7 +918,7 @@ print(unwrap_err(e))   // 7
 
 - كل برنامج `.zx` كان **Linux x86-64 ELF64 فقط** حتى M4؛ من M5 بقى فيه هدف PE32+ كمان (قسم 16).
 - مفيش `match`، مفيش deep copy للـ Result، مفيش generic type checking حقيقي.
-- الـ arena بيزيد فقط؛ مفيش `free` ولا فحص تجاوز الـ 64 KiB.
+- الـ arena بيزيد فقط؛ مفيش `free` ولا فحص تجاوز الـ 8 MiB.
 - مفيش فحص حدود للمصفوفات/الشرائح وقت التشغيل (زي M3).
 - `&&` و`||` لسه غير short-circuit (من M2).
 - **فخّ السطر:** الـ lexer بيشيل الـ newline، ف لو كتبت:
@@ -1116,7 +1118,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=26 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=29 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1141,8 +1143,36 @@ ldd build/m5_fileio              # not a dynamic executable
 - جدول الـ import مكتوب فعلياً في الـ data image؛ مش مجرد تعليق أو مساحة فاضية.
 - لو حاجة مش مدعومة (syscalls على PE، hex literals، أكتر من 6 معاملات) المترجم **بيقول كده صراحة** بدل ما يولّد برنامج مكسور.
 
-### 16.9 اللي لسه ورانا (M6)
+### 16.9 اللي اتضاف في M6
 
-- self-hosting: إن Zvux يترجم نسخته بنفسه بدل Stage-0 assembly.
-- تحسينات لغوية: `match`، deep copy للـ Result، hex literals، فحص حدود المصفوفات، و short-circuit لـ `&&`/`||`.
-- تشغيل الـ PE فعلياً على Windows وتأكيد نتيجة `print` هناك.
+- self-hosting: `zvux0 → zvux1 → zvux2 → zvux3` مع تطابق `zvux2/zvux3`.
+- builtins للذاكرة `get8/put8/get32/put32/get64/put64` ووصول `argc/argv`.
+- تخطيط بيانات جديد عند `0x800000` مع 8 MiB heap.
+- التفاصيل الكاملة في القسم 17 وفي `ZVUX_HANDBOOK_AR.md` (القسم 13).
+
+---
+
+## 17) Milestone 6: self-hosting (مكتمل)
+
+الملف `bootstrap/compiler.zx` هو مترجم Zvux مكتوب بـ Zvux نفسه، بدون أي سطر assembly;
+المصدر الوحيد المكتوب بـ assembly هو `bootstrap/stage0.asm` (الـ bootstrap). مفيش كود
+بلغات برمجة تانية جوّه لغة Zvux أو جوّه المترجم المكتوب بها.
+
+```bash
+cd Zvux
+make clean && make && make test          # passed=29 failed=0
+
+make build/zvux1                        # zvux0 يترجم compiler.zx
+make build/zvux2                        # zvux1 يترجم compiler.zx
+./build/zvux2 bootstrap/compiler.zx -o build/zvux3
+cmp -s build/zvux2 build/zvux3 && echo "FIXED POINT"
+
+make inspect-m6                         # readelf + فحص PE
+```
+
+الاختبارات الجديدة: `m6_nested` (تحكم متداخل)، `m6_builtins` (الذاكرة و argc/argv)،
+واختبار `self-host` اللي بيتأكد من الثبات بين الأجيال وتشغيل برنامج صغير بـ `zvux2`.
+
+حدود صادقة: نسخة الـ self-hosting بتستخدم "Zvux Core" (جمل منتهية بـ `;`، أرقام عشرية،
+من غير `&&`/`||` أو استدعاءات متداخلة). Stage-0 لسه أوسع. الـ PE اتحقق منه هيكلياً؛
+التشغيل الفعلي على Windows خطوة بتاعتك على اللابتوب.

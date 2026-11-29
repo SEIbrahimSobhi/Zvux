@@ -9,7 +9,7 @@ else
 RUN := qemu-x86_64-static
 endif
 
-.PHONY: all test inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 clean
+.PHONY: all test inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 inspect-m6 clean
 
 all: build/zvux0
 
@@ -72,6 +72,22 @@ build/m5_fileio: build/zvux0 tests/m5_fileio.zx
 
 build/m5_pe.exe: build/zvux0 tests/m5_pe.zx
 	$(RUN) ./build/zvux0 tests/m5_pe.zx -o build/m5_pe.exe -t pe
+
+# Milestone 6: the compiler written in Zvux builds itself.
+build/zvux1: build/zvux0 bootstrap/compiler.zx
+	$(RUN) ./build/zvux0 bootstrap/compiler.zx -o build/zvux1
+
+build/zvux2: build/zvux1 bootstrap/compiler.zx
+	$(RUN) ./build/zvux1 bootstrap/compiler.zx -o build/zvux2
+
+build/zvux3: build/zvux2 bootstrap/compiler.zx
+	$(RUN) ./build/zvux2 bootstrap/compiler.zx -o build/zvux3
+
+inspect-m6: build/zvux3
+	readelf -h -l build/zvux2
+	readelf -d build/zvux2
+	cmp -s build/zvux2 build/zvux3 && echo "self-host fixed point: zvux2 == zvux3"
+	python3 tests/check_pe.py build/m5_pe.exe
 
 clean:
 	rm -rf build

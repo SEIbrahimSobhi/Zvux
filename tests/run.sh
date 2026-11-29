@@ -120,6 +120,57 @@ expect_pe() {
 expect_pe m5_pe
 expect_error m5_error_pe_syscall 'syscall stdlib is Linux-only' pe
 
+expect_ok m6_nested   $'40' 0
+expect_ok m6_builtins $'65\n123456\n987654321\n1\n1' 0
+
+expect_selfhost() {
+    local log="build/m6_selfhost.log"
+    local out="build/m6_smoke.out"
+    : >"$log"
+    if ! "${RUN[@]}" ./build/zvux0 bootstrap/compiler.zx -o build/zvux1 >>"$log" 2>&1; then
+        echo "FAIL self-host: stage0 -> zvux1"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if ! "${RUN[@]}" ./build/zvux1 bootstrap/compiler.zx -o build/zvux2 >>"$log" 2>&1; then
+        echo "FAIL self-host: zvux1 -> zvux2"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if ! "${RUN[@]}" ./build/zvux2 bootstrap/compiler.zx -o build/zvux3 >>"$log" 2>&1; then
+        echo "FAIL self-host: zvux2 -> zvux3"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if ! cmp -s build/zvux2 build/zvux3; then
+        echo "FAIL self-host: zvux2 and zvux3 differ (no fixed point)"
+        fail=$((fail+1))
+        return
+    fi
+    if ! "${RUN[@]}" ./build/zvux2 tests/m6_smoke.zx -o build/m6_smoke.bin >>"$log" 2>&1; then
+        echo "FAIL self-host: zvux2 cannot compile smoke test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    "${RUN[@]}" ./build/m6_smoke.bin >"$out" 2>&1
+    local code=$?
+    local actual
+    actual="$(printf '%s' "$(cat "$out")")"
+    if [ "$actual" = "123" ] && [ "$code" = "7" ]; then
+        echo "PASS self-host -> fixed point zvux2 == zvux3; smoke output=$(printf %q "$actual") exit=$code"
+        pass=$((pass+1))
+    else
+        echo "FAIL self-host smoke -> expected=123/7 got=$(printf %q "$actual")/$code"
+        fail=$((fail+1))
+    fi
+}
+
+expect_selfhost
+
 echo "----"
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]

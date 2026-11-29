@@ -1,0 +1,21 @@
+// Milestone 6: deeply nested control flow.
+let total = 0
+let i = 0
+while (i < 3) {
+    let j = 0
+    while (j < 3) {
+        if (i == j) {
+            total = total + 10
+        } else {
+            if (j == 0) {
+                total = total + 1
+            } else {
+                total = total + 2
+            }
+        }
+        j = j + 1
+    }
+    i = i + 1
+}
+print(total)
+exit(0)

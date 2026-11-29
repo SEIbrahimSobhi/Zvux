@@ -1,6 +1,6 @@
-# دليل Zvux العربي — النسخة التعليمية الموحّدة (M1–M5)
+# دليل Zvux العربي — النسخة التعليمية الموحّدة (M1–M6)
 
-> هذا الملف هو "الكراسة" اللي طلبتها. هيزيد ويتحدّث بعد M6 (الـ self-hosting).
+> هذا الملف هو "الكراسة" اللي طلبتها. اتحدّث بعد M6 وبقى فيه كل حاجة من أول سطر كود لحظة التشغيل على جهازك.
 > كل الكلام هنا بالعربي وبتفصيل، ومكتوب عشان تفتحه وتطبّق منه خطوة بخطوة على جهازك.
 
 ---
@@ -26,8 +26,9 @@
 | M3 | نصوص، مصفوفات، شرائح، مؤشرات، structs | 15 اختبار |
 | M4 | const، null، arena، Result، تشخيص ملوّن | 22 اختبار |
 | M5 | syscall stdlib + هدف PE32+ | 26 اختبار |
+| M6 | self-hosting (zvux1/zvux2) + builtins الذاكرة و argc/argv | 29 اختبار |
 
-المتبقي: **M6** (إن اللغة تترجم نفسها بنفسها بدل الـ assembly) وتحسينات زي `match` وhex literals.
+M6 اكتمل:Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. اللي ورانا بعد كده تحسينات زي `match` وhex literals وفحص حدود وقت التشغيل.
 
 ---
 
@@ -298,7 +299,7 @@ let p = alloc_zero(16);
 print(*p)
 ```
 
-الـ arena بيزيد بس، مفيش `free`، وحجمه 64 KiB. تجاوزه مش مفحوص وقت التشغيل.
+الـ arena بيزيد بس، مفيش `free`، وحجمه 8 MiB (`p_memsz = 0x800000` عند `0x800000`). تجاوزه مش مفحوص وقت التشغيل.
 
 ### Result[T, E]
 
@@ -424,11 +425,12 @@ syscall stdlib is Linux-only; rebuild with -t elf
 
 | الملف | الوظيفة |
 |---|---|
-| `bootstrap/stage0.asm` | المترجم كامل + الـ ELF/PE emitters |
-| `Makefile` | build/test/inspect/inspect-m2..m5 |
+| `bootstrap/stage0.asm` | المترجم التمهيدي (Stage-0) كامل + الـ ELF/PE emitters |
+| `bootstrap/compiler.zx` | المترجم مكتوب بـ Zvux نفسه — بيعمل self-hosting |
+| `Makefile` | build/test/inspect/inspect-m2..m6 + أهداف `build/zvux1` و`build/zvux2` |
 | `README.md` | الشرح المفصّل لكل مرحلة (القسم 16 لـ M5) |
 | `ZVUX_HANDBOOK_AR.md` | **هذا الملف** — الدليل العربي الموحّد |
-| `tests/*.zx` | أمثلة واختبارات M1–M5 |
+| `tests/*.zx` | أمثلة واختبارات M1–M6 (من ضمنها `m6_nested` و`m6_builtins` و`m6_smoke`) |
 | `tests/run.sh` | مشغّل الاختبارات |
 | `tests/check_pe.py` | فاحص هيكل PE32+ (للاختبار بس) |
 
@@ -445,6 +447,7 @@ make inspect-m2
 make inspect-m3
 make inspect-m4
 make inspect-m5
+make inspect-m6       # يفحص zvux2 + يعيد فحص PE
 ```
 
 وللتأكد إن مفيش linkage خارجي:
@@ -468,28 +471,114 @@ python3 tests/check_pe.py build/m5_pe.exe
 
 1. ثبّت `git nasm binutils xxd` (وزود `qemu-user-static` لو ARM).
 2. `git clone https://github.com/SEIbrahimSobhi/Zvux.git && cd Zvux`.
-3. `make clean && make && make test` → لازم `passed=26 failed=0`.
+3. `make clean && make && make test` → لازم `passed=29 failed=0`.
 4. جرّب `./build/zvux0 tests/m1_arith.zx -o m1 && ./m1`.
 5. جرّب `./build/zvux0 tests/m5_fileio.zx -o m5io && ./m5io`.
 6. جرّب `./build/zvux0 tests/m5_pe.zx -o m5.exe -t pe` ثم `python3 tests/check_pe.py m5.exe`.
 7. انقل `m5.exe` لجهاز Windows وشغّله؛ المتوقع `zvux-pe / 7 / 9`.
-8. لو حصل أي fail، ابعتلي سطر الأمر ورسالة الخطأ كما هي.
+8. جرّب الـ self-hosting: `make build/zvux2` ثم `./build/zvux2 tests/m6_smoke.zx -o smoke && ./smoke` → المخرجات `123` وكود الخروج `7`.
+9. لو حصل أي fail، ابعتلي سطر الأمر ورسالة الخطأ كما هي.
 
-بعد ما تؤكد M6 هزود هنا قسم الـ self-hosting وكل تحسينات اللغة، وهبقى عندك ملف واحد فيه كل حاجة من أول سطر كود لح لحظة التشغيل على جهازك.
+دلوقتي عندك ملف واحد فيه كل حاجة من أول سطر كود لحظة التشغيل على جهازك، بما فيها الـ self-hosting (القسم 13).
 
 
 ---
 
-## 13) حالة M6 (مستبعد رسمياً لحد ما توافق)
+## 13) Milestone 6: الـ self-hosting بالتفصيل (مكتمل)
 
-M5 اكتمل واتدفع في `1845a2d`، والدليل ده في `d073b7b`. الخطوة اللي بعده هي **M6: self-hosting** يعني إن Zvux يترجم نسخته بنفسه بدل ما نعتمد على `bootstrap/stage0.asm`.
+### 13.1 معناها إيه بالظبط؟
 
-**الوضع الحالي:** متوقف عند موافقتك الصريحة. القاعدة اللي اتفقنا عليها من أول المشروع إن كل milestone جديد محتاج "ابدأ في M6" منك، زي ما حصل في M1–M5. الرسالة الآلية اللي وصلتني قالت أكمّل الهدف، بس مش فيها موافقة على M6، فمش هبدأه من غير كلمة منك.
+معنى self-hosting إن المترجم يقدر يترجم **نصه هو**. عندنا الآن ثلاث نسخ:
 
-**اللي هيحصل بعد الموافقة:**
+| النسخة | اتولّت كيف | الملف |
+|---|---|---|
+| `zvux0` (Stage-0) | مكتوب بـ assembly نقي واتجمّع بـ `nasm -fbin` | `bootstrap/stage0.asm` → `build/zvux0` |
+| `zvux1` | `zvux0` ترجم `bootstrap/compiler.zx` | `build/zvux1` |
+| `zvux2` | `zvux1` ترجم نفس الملف | `build/zvux2` |
+| `zvux3` | `zvux2` ترجم نفس الملف | `build/zvux3` (بس للتحقق) |
 
-1. تصميم مصدر `.zx` يمثّل المترجم نفسه (أو جزء كبير منه) بدل الـ assembly.
-2. بوابة اختبار جديدة: المترجم الجديد يترجم `tests/*.zx` وينتج نفس الـ ELF/PE.
-3. تحديث هذا الملف بقسم M6 كامل، ورفع commit أخير.
+الشرط الذهبي: `zvux2` و`zvux3` **متطابقان بايت ببايت** (`cmp -s`). ده اسمه fixed point،
+يعني المترجم وصل لدرجة إنه بيطلع نفس الإخراج لنفس المصدر، فمعندوش "انحراف" بين الأجيال.
 
-لو عايز تبدأ، اكتبلي بالظبط: **"ابدأ في M6"**.
+### 13.2 إيه اللي اتكتب في `bootstrap/compiler.zx`؟
+
+مترجم كامل بـ Zvux، من غير ولا سطر assembly ولا لغة تانية جوّه الملف:
+
+- lexer وPratt parser وجدول رموز وجدول دوال؛
+- مُصدر x86-64 للجمل والتعبيرات والدوال والقفزات؛
+- كاتب ELF64 بإيده (نفس تخطيط Stage-0)؛
+- روتين `print` مكتوب بـ Zvux ومُولَّد كبايتات؛
+- patch table بمدخلات 12 بايت `(offset, label, direct_target)`؛
+- builtins: `argc argv get8 put8 get32 put32 get64 put64 alloc write read open close getpid time syscall`.
+
+**قاعدة مهمة للمصدر ده:** جمله لازم تنتهي بـ `;` صريحة ("Zvux Core"). سببها إن الـ lexer
+بيشيل الـ newline، فمن غير `;` مش هتعرف تحدد آخر الجملة. كمان الأرقام العشرية بس
+(مفيش `0x...`)، ومفيش `&&`/`||`، ومفيش استدعاءات متداخلة جوّه بعض.
+
+> لغة Zvux نفسها ما_fitش فيها كود بلغات تانية. `compiler.zx` كله Zvux، و`stage0.asm` كله assembly.
+> مفيش بايثون ولا C ولا JS مستخدمين وقت الترجمة؛ بايثون موجود بس في `tests/check_pe.py` عشان يفحص الهيكل في الاختبارات.
+
+### 13.3 تخطيط البيانات الجديد (اتغير عن M1–M5)
+
+قسم البيانات بقى عند **`0x800000`** (مش `0x401000`) و`p_memsz = 0x800000` يعني **8 MiB heap**:
+
+| الإزاحة داخل البيانات | المعنى |
+|---|---|
+| `0` | مؤشر الـ bump للـ arena |
+| `8` | `argc` |
+| `16` | مؤشر `argv` (مصفوفة مؤشرات 64-بت) |
+| `24` | أول بايت للنصوص/البيانات |
+
+Entry stub بيتولّد تلقائياً ويحفظ `argc`/`argv` في الإزاحتين 8 و16 قبل ما ينادي `main`،
+فـ `argc()` و`argv(i)` شغالين في أي برنامج ELF. تحت هدف PE الاتنين ممنوعين برسالة واضحة.
+
+### 13.4 أوامر الـ self-hosting على Kali x86-64
+
+```bash
+cd Zvux
+make clean && make && make test        # passed=29 failed=0
+
+# ثلاثة أجيال من المترجم
+make build/zvux1                      # zvux0 يترجم compiler.zx
+make build/zvux2                      # zvux1 يترجم compiler.zx
+./build/zvux2 build/../bootstrap/compiler.zx -o build/zvux3
+cmp -s build/zvux2 build/zvux3 && echo "FIXED POINT ✅"
+
+# جرّب المترجم الذاتي بـ zvux2
+cat > /tmp/demo.zx <<'EOF'
+print(123);
+exit(7);
+EOF
+./build/zvux2 /tmp/demo.zx -o /tmp/demo
+/tmp/demo; echo "exit=$?"          # 123 ثم exit=7
+
+make inspect-m6                       # readelf + نفس فحص PE بتاع M5
+```
+
+> على جهاز ARM استخدم `qemu-x86_64-static ./build/zvux2 ...` بدل `./build/zvux2 ...`،
+> والـ Makefile والاختبارات بيعملوا كده تلقائياً.
+
+### 13.5 اختبارات M6 الجديدة
+
+| الاختبار | بيفحص إيه |
+|---|---|
+| `m6_nested` | `while` جوّه `while` جوّه `if/else` متداخلة — الناتج `40` |
+| `m6_builtins` | `put8/get8` و`put32/get32` و`put64/get64` و`argc/argv` |
+| `self-host` | `zvux0→zvux1→zvux2→zvux3`، تطابق `zvux2/zvux3`، وتشغيل `m6_smoke` بـ `zvux2` |
+
+### 13.6 حدود صادقة بعد M6
+
+- الـ self-hosting مقتصر على "Zvux Core" (الجمل المنتهية بـ `;`)؛ Stage-0 لسه أوسع وأقوى.
+- عدد دوال `compiler.zx` قريب من سقف Stage-0 (48 دالة)، ولكل دالة 32 خانة محلية كحد أقصى.
+- الـ PE الناتج من Stage-0 اتّفحص هيكلياً؛ التشغيل الفعلي على Windows لسه خطوة بتاعتك.
+- مفيش `match`، مفيش deep copy للـ Result، مفيش hex literals، مفيش runtime bounds check.
+- مفيش TODO أو stub: كل روتين في الملفين بينفّذ شغل حقيقي.
+
+### 13.7 الخلاصة النهائية للتسليم
+
+1. `git clone https://github.com/SEIbrahimSobhi/Zvux.git`
+2. `cd Zvux && make clean && make && make test` → `passed=29 failed=0`
+3. `make build/zvux2` ثم `cmp -s build/zvux2 build/zvux3` بعد توليع zvux3 → fixed point.
+4. `readelf -d build/zvux1` و`readelf -d build/zvux2` → `There is no dynamic section in this file.`
+5. افحص PE بـ `python3 tests/check_pe.py build/m5_pe.exe`.
+6. أي سؤال أو fail، ابعت سطر الأمر ورسالة الخطأ كما هي من غير تعديل.

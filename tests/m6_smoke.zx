@@ -1,0 +1,4 @@
+// Milestone 6: tiny program used by the self-hosting round trip.
+// The self-hosted compiler uses the explicit-semicolon "Zvux Core" syntax.
+print(123);
+exit(7);
