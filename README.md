@@ -13,8 +13,9 @@
 > بوابة M5 اكتملت: `passed=26 failed=0`.
 > بوابة M6 اكتملت: `passed=29 failed=0` وفيها نقطة ثبات (fixed point) `zvux2 == zvux3`.
 > M7.1: short-circuit لـ `&&`/`||` → `passed=30 failed=0`.
-> M7.2: `match` على `Result[T, E]` + deep copy للـ payload → `passed=37 failed=0`.
-> M7.3: فحص حدود المصفوفات/الشرائح وقت التشغيل → `passed=37 failed=0`.
+> M7.2: `match` على `Result[T, E]` + deep copy للـ payload → `passed=32 failed=0`.
+> M7.3: فحص حدود المصفوفات/الشرائح وقت التشغيل → `passed=40 failed=0`.
+> M7.4: hex/binary literals وتشخيص رقمي أدق → `passed=40 failed=0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -1058,7 +1059,7 @@ exit(0)
 
 ### 16.4 ملاحظات صادقة عن الـ syscall stdlib
 
-- الأرقام المكتوبة لازم تكون **عشرية**؛ المترجم لسه مش بيقبل `0x241`. استخدم `577` بدل `0x241`, و`420` بدل `0x1B4` (`0644`).
+- من M7.4 الـ **Stage-0** بيقبل `0x` و`0b` كمان؛ أما `bootstrap/compiler.zx` (Zvux Core) لسه عشري بس، فاستخدم `577` بدل `0x241` جوّه ملف المترجم الذاتي.
 - `syscall(num, a1...a5)` بياخد **5 معاملات بس بعد رقم الـ syscall**، لأن حد الدوال عندنا 6 معاملات. ده بيغطي أغلب syscalls العملية.
 - القيم السالبة اللي بيرجعها الـ syscall (زي `-ENOENT`) بتظهر كعدد كبير موجب لأننا بنرجع `eax`_raw من غير تحويل لـ `Result`. لو عايز تختبر النجاح استخدم `> 0` أو `>= 0` حسب الـ syscall.
 - الـ builtins دول **Linux فقط**. لو جربت تعمل `-t pe` لبرنامج فيه `open` أو `getpid()` أو `syscall(...)` هتطلع رسالة واضحة:
@@ -1122,7 +1123,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=37 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=40 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1164,7 +1165,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=37 failed=0
+make clean && make && make test          # passed=40 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1276,7 +1277,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=37 failed=0  (من ضمنها m7_match و m7_error_match)
+# passed=40 failed=0  (من ضمنها m7_match و m7_error_match)
 make inspect-m6
 # self-host fixed point zvux2 == zvux3 لسه شغال
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1291,10 +1292,9 @@ fixed point قايم. الـ `match` دلوقتي جزء من **Stage-0** بس؛
 
 ### 18.6 اللي لسه داخل M7
 
-1. M7.4: hex/binary literals وتشخيص أدق.
-2. M7.5: توسيع سقف دوال/محليات المترجم الذاتي.
+1. M7.5: توسيع سقف دوال/محليات المترجم الذاتي.
 
-يعني M7.1 وM7.2 وM7.3 بس اللي اتعملوا، مش كل M7.
+يعني M7.1 وM7.2 وM7.3 وM7.4 بس اللي اتعملوا، مش كل M7.
 
 
 ---
@@ -1369,7 +1369,7 @@ index out of bounds
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=37 failed=0
+# passed=40 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1382,3 +1382,63 @@ python3 tests/check_pe.py build/m5_pe.exe
 - تجاوز الـ arena (أكتر من 8 MiB) لسه مفيش فحص له.
 - الـ `match` والـ bounds اضافوا في Stage-0؛ `bootstrap/compiler.zx` لسه Zvux Core
   نقي والـ fixed point قايم.
+
+
+---
+
+## 20) Milestone 7.4: hex/binary literals وتشخيص رقمي أدق (مكتمل)
+
+### 20.1 اللي اتضاف
+
+الـ lexer كان بيقرأ أرقام عشرية بس. دلوقتي بيقبل كمان:
+
+```zvux
+print(0x10)      // 16  (hex)
+print(0xff)      // 255 (hex، كبير وصغير)
+print(0X2A)      // 42  (X كبير)
+print(0b1010)    // 10  (binary)
+print(0B11111111)// 255 (B كبير)
+print(255)       // 255 (عشري، زي ما كان)
+```
+
+القيمة بتتحول لـ `TK_INT` عادي، يعني باقي المترجم ما احتاجش أي تغيير.
+
+### 20.2 تشخيص أدق
+
+لو كتبت رقم غلط:
+
+```zvux
+print(0xG1)
+print(0b102)
+```
+
+المترجم بيقف فوراً برسالة واضحة مع رقم السطر والعمود:
+
+```text
+invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
+```
+
+الاختبارات `m7_error_hex` و`m7_error_bin` بيتأكدوا من الرسالة دي.
+القاعدة: بعد `0x` لازم تكون أرقام `0-9` أو `a-f`/`A-F`، وبعد `0b` لازم
+`0` أو `1` بس. لو لقيت حرف/رقم مش صالح بعد البادئة، بيبقى خطأ رقمي مش
+"unknown variable" في مكان تاني.
+
+### 20.3 حدود صادقة
+
+- الأرقام لسه 64-بت ومفيش فحص تجاوز (overflow) للـ `0x` الطويل جداً.
+- `bootstrap/compiler.zx` (الـ self-host) لسه مكتوب بـ Zvux Core عشري، فالـ
+  fixed point `zvux2 == zvux3` ما اتأثرش. الـ hex/binary متاحين في Stage-0
+  وبرامجك أنت.
+- المخرجات نفسها لسه عشرية دايماً (`print` بيطبع decimal).
+
+### 20.4 التحقق
+
+```bash
+cd Zvux
+make clean && make && make test
+# passed=40 failed=0
+make inspect-m6
+# self-host fixed point zvux2 == zvux3
+python3 tests/check_pe.py build/m5_pe.exe
+# PE32+ structure OK
+```

@@ -595,6 +595,32 @@ stage0_main:
 ; ===========================================================================
 ; LEXER
 ; ===========================================================================
+hex_digit_value:                        ; al = char -> rax = 0..15 or -1
+    cmp al, '0'
+    jb .no
+    cmp al, '9'
+    ja .letters
+    sub eax, '0'
+    ret
+.letters:
+    cmp al, 'A'
+    jb .no
+    cmp al, 'F'
+    ja .lower
+    sub eax, 0x37                       ; 'A' - 10
+    ret
+.lower:
+    cmp al, 'a'
+    jb .no
+    cmp al, 'f'
+    ja .no
+    sub eax, 0x57                       ; 'a' - 10
+    ret
+.no:
+    mov rax, -1
+    ret
+
+
 lex_source:
     lea r10, [r15+ARENA_SOURCE]         ; r10 = cursor
     mov r11, 1                          ; r11 = line
@@ -749,6 +775,66 @@ lex_source:
     mov r9, r10                         ; absolute start pointer
     mov r13, r12                        ; start column
     xor r8, r8                          ; numeric value
+    cmp byte [r10], '0'
+    jne .num_loop
+    mov al, [r10+1]
+    cmp al, 'x'
+    je .hex_pre
+    cmp al, 'X'
+    je .hex_pre
+    cmp al, 'b'
+    je .bin_pre
+    cmp al, 'B'
+    je .bin_pre
+    jmp .num_loop
+.hex_pre:
+    add r10, 2
+    add r12, 2
+    xor rdx, rdx                        ; digits seen
+.hex_loop:
+    movzx eax, byte [r10]
+    call hex_digit_value
+    cmp rax, -1
+    je .hex_end
+    shl r8, 4
+    add r8, rax
+    inc r10
+    inc r12
+    inc rdx
+    jmp .hex_loop
+.hex_end:
+    test rdx, rdx
+    jz .num_bad
+    mov cl, [r10]
+    call is_ident_part
+    test rax, rax
+    jnz .num_bad
+    jmp .num_done
+.bin_pre:
+    add r10, 2
+    add r12, 2
+    xor rdx, rdx                        ; digits seen
+.bin_loop:
+    movzx eax, byte [r10]
+    cmp al, '0'
+    jb .bin_end
+    cmp al, '1'
+    ja .bin_end
+    sub eax, '0'
+    shl r8, 1
+    add r8, rax
+    inc r10
+    inc r12
+    inc rdx
+    jmp .bin_loop
+.bin_end:
+    test rdx, rdx
+    jz .num_bad
+    mov cl, [r10]
+    call is_ident_part
+    test rax, rax
+    jnz .num_bad
+    jmp .num_done
 .num_loop:
     movzx eax, byte [r10]
     cmp al, '0'
@@ -766,6 +852,12 @@ lex_source:
     mov rcx, r8
     call lex_emit_token
     jmp .loop
+.num_bad:
+    mov [r15+G_LINE], r11
+    mov [r15+G_COL], r12
+    mov rbx, msg_badnum
+    mov r12, msg_badnum.len
+    call fatal
 
 .ident:
     mov r9, r10                         ; absolute start pointer
@@ -5405,6 +5497,8 @@ msg_match_arm: db "expected Ok(name) or Err(name) arm"
 .len           equ $ - msg_match_arm
 bounds_msg:    db "index out of bounds"
 .len           equ $ - bounds_msg
+msg_badnum:    db "invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)"
+.len           equ $ - msg_badnum
 
 align 4096
 zero_page:      times 4096 db 0

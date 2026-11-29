@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (Milestones 1-6 + M7 short-circuit, match and bounds).
+# ZVUX acceptance tests (Milestones 1-6 + M7 short-circuit, match, bounds and literals).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -131,6 +131,9 @@ expect_ok m7_bounds_array    $'10\n30\nindex out of bounds' 3
 expect_ok m7_bounds_negative 'index out of bounds' 3
 expect_ok m7_bounds_slice    $'2\n20\nindex out of bounds' 3
 expect_ok m7_bounds_store    'index out of bounds' 3
+expect_ok m7_literals $'16\n255\n42\n10\n255\n255' 0
+expect_error m7_error_hex 'invalid digit in numeric literal'
+expect_error m7_error_bin 'invalid digit in numeric literal'
 
 expect_selfhost() {
     local log="build/m6_selfhost.log"

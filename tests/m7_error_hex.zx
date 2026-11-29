@@ -1,0 +1,3 @@
+// M7.4 diagnostic: invalid hex digit.
+print(0xG1)
+exit(0)

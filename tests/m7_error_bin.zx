@@ -1,0 +1,3 @@
+// M7.4 diagnostic: invalid binary digit.
+print(0b102)
+exit(0)
