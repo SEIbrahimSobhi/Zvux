@@ -1,0 +1,44 @@
+// Zvux stdlib: ASCII character classification.
+// Works on byte values returned by get8()/str_at().
+
+fn is_digit(c: i64) -> i64 {
+    if (c < 48) { return 0 }
+    if (c > 57) { return 0 }
+    return 1
+}
+
+fn is_upper(c: i64) -> i64 {
+    if (c < 65) { return 0 }
+    if (c > 90) { return 0 }
+    return 1
+}
+
+fn is_lower(c: i64) -> i64 {
+    if (c < 97) { return 0 }
+    if (c > 122) { return 0 }
+    return 1
+}
+
+fn is_alpha(c: i64) -> i64 {
+    if (is_upper(c) == 1) { return 1 }
+    if (is_lower(c) == 1) { return 1 }
+    return 0
+}
+
+fn is_space(c: i64) -> i64 {
+    if (c == 32) { return 1 }
+    if (c == 9) { return 1 }
+    if (c == 10) { return 1 }
+    if (c == 13) { return 1 }
+    return 0
+}
+
+fn to_upper(c: i64) -> i64 {
+    if (is_lower(c) == 1) { return c - 32 }
+    return c
+}
+
+fn to_lower(c: i64) -> i64 {
+    if (is_upper(c) == 1) { return c + 32 }
+    return c
+}
