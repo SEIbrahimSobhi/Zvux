@@ -666,3 +666,70 @@ cmp -s build/zvux2 build/zvux3 && echo "FIXED POINT ✅"
   3. ناتج `uname -m`.
 
 > ملاحظة: الصورة اللي بعتها مش قادر أقرأها هنا؛ انسخ النص بدلها أو اكتب آخر سطر ظاهر.
+
+---
+
+## 15) لو العملية شغالة 88% CPU و52 دقيقة في `m5_pe`
+
+دي مش مشكلة في الرام أو الهارد. HP g60 بـ4 جيجا رام كافي جداً. لو `ps` بيظهر:
+
+```text
+./build/zvux0 tests/m5_pe.zx -o build/m5_pe.exe -t pe
+```
+
+وضع `R+` وCPU عالي، يبقى فيه **loop حقيقي** جوّه مرحلة PE لازم نحدده بالـ RIP.
+
+### 15.1 وقّف العملية أولاً
+
+```bash
+# في الترمينال الواقف:
+Ctrl+C
+
+# لو ما استجابش، من terminal تاني:
+kill -9 11415 11287 2>/dev/null
+```
+
+### 15.2 خد الـ RIP بالظبط (أهم خطوة)
+
+```bash
+cd ~/Zvux
+sudo apt install -y gdb strace
+
+./build/zvux0 tests/m5_pe.zx -o /tmp/x.exe -t pe & PID=$!
+sleep 3
+sudo gdb -p $PID -batch \
+  -ex 'info registers rip rax rbx rcx rdx rsi rdi r10 r11 r12 r13 r14 r15' \
+  -ex 'x/20i $rip'
+kill -9 $PID 2>/dev/null
+```
+
+ابعتلي ناتج سطر `rip` وأول 10 تعليمات بعده. من الـ RIP نحسب الإزاحة:
+
+```text
+offset = rip - 0x400000
+```
+
+وبعدين نحدد في أي روتين في `bootstrap/stage0.asm` الـ loop داير.
+
+### 15.3 أو شوف Syscalls بـ strace
+
+```bash
+cd ~/Zvux
+timeout 10 strace -f -tt -o /tmp/z.strace \
+  ./build/zvux0 tests/m5_pe.zx -o /tmp/x.exe -t pe
+echo "code=$?"
+tail -30 /tmp/z.strace
+```
+
+- لو لقيت آلاف أسطر `write(3, ...)` متكررة → الـ loop في كتابة الـ padding.
+- لو الملف ما كبرش بعد أول سطرين → الـ loop في الـ parser/codegen قبل الكتابة.
+
+### 15.4 معلومات لازم تبعتها مع النتيجة
+
+```bash
+uname -m
+free -h
+df -h ~/Zvux
+ls -lh /tmp/x.exe 2>/dev/null
+```
+
