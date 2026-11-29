@@ -1,4 +1,4 @@
-# دليل Zvux العربي — النسخة التعليمية الموحّدة (M1–M6 + M7.1–M7.5 + M8 + M9.1)
+# دليل Zvux العربي — النسخة التعليمية الموحّدة (M1–M6 + M7.1–M7.5 + M8 + M9.1–M9.2)
 
 > هذا الملف هو "الكراسة" اللي طلبتها. اتحدّث بعد M8 وبقى فيه كل حاجة من أول سطر كود لحظة التشغيل على جهازك.
 > كل الكلام هنا بالعربي وبتفصيل، ومكتوب عشان تفتحه وتطبّق منه خطوة بخطوة على جهازك.
@@ -34,8 +34,9 @@
 | M7.5 | توسيع سقف الدوال والمحليات | 44 اختبار |
 | M8 | مقاييس أداء قابلة للتكرار | 45 اختبار |
 | M9.1 | مكتبة قياسية Zvux + أداة import + مساعدات مصفوفات | 47 اختبار |
+| M9.2 | bitwise operators في المترجمين | 49 اختبار |
 
-M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. M7.1 وM7.2 وM7.3 وM7.4 وM7.5 اكتملوا كمان: short-circuit و`match` مع deep copy وفحص حدود وقت التشغيل وhex/binary literals وتوسيع سقف المترجم الذاتي. يعني M7 اكتمل، وM8 كمان اتنفّذ (مقاييس أداء)، واللي ورانا M9.
+M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. M7.1 وM7.2 وM7.3 وM7.4 وM7.5 اكتملوا كمان: short-circuit و`match` مع deep copy وفحص حدود وقت التشغيل وhex/binary literals وتوسيع سقف المترجم الذاتي. يعني M7 اكتمل، وM8 كمان اتنفّذ (مقاييس أداء)، وM9.1 وM9.2 كمان خلصوا.
 
 ---
 
@@ -78,10 +79,10 @@ make test
 
 ```
 ----
-passed=47 failed=0
+passed=49 failed=0
 ```
 
-لو شفت `passed=47 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=49 failed=0` يبقى كل حاجة تمام.
 
 ---
 
@@ -483,7 +484,7 @@ python3 tests/check_pe.py build/m5_pe.exe
 
 1. ثبّت `git nasm binutils xxd` (وزود `qemu-user-static` لو ARM).
 2. `git clone https://github.com/SEIbrahimSobhi/Zvux.git && cd Zvux`.
-3. `make clean && make && make test` → لازم `passed=47 failed=0`.
+3. `make clean && make && make test` → لازم `passed=49 failed=0`.
 4. جرّب `./build/zvux0 tests/m1_arith.zx -o m1 && ./m1`.
 5. جرّب `./build/zvux0 tests/m5_fileio.zx -o m5io && ./m5io`.
 6. جرّب الميزات الجديدة:
@@ -554,7 +555,7 @@ Entry stub بيتولّد تلقائياً ويحفظ `argc`/`argv` في الإ�
 
 ```bash
 cd Zvux
-make clean && make && make test        # passed=47 failed=0
+make clean && make && make test        # passed=49 failed=0
 
 # ثلاثة أجيال من المترجم
 make build/zvux1                      # zvux0 يترجم compiler.zx
@@ -595,7 +596,7 @@ make inspect-m6                       # readelf + نفس فحص PE بتاع M5
 ### 13.7 الخلاصة النهائية للتسليم
 
 1. `git clone https://github.com/SEIbrahimSobhi/Zvux.git`
-2. `cd Zvux && make clean && make && make test` → `passed=47 failed=0`
+2. `cd Zvux && make clean && make && make test` → `passed=49 failed=0`
 3. `make build/zvux2` ثم `cmp -s build/zvux2 build/zvux3` بعد توليع zvux3 → fixed point.
 4. `readelf -d build/zvux1` و`readelf -d build/zvux2` → `There is no dynamic section in this file.`
 5. افحص PE بـ `python3 tests/check_pe.py build/m5_pe.exe`.
@@ -630,7 +631,7 @@ make test 2>&1 | tail -12
 
 ```text
 ----
-passed=47 failed=0
+passed=49 failed=0
 ```
 
 ### 14.2 عزل اختبار PE باليد
@@ -796,7 +797,7 @@ rcx = 0x404563  →  قفزة/work queue قيمة الـ syscall رجّعها ف
 ### 16.2 التحقق اللي اتعمل
 
 ```bash
-make clean && make && make test        # passed=47 failed=0
+make clean && make && make test        # passed=49 failed=0
 ```
 
 وعملنا محاكاة لتخريب `rcx` زي اللي بيحصل على CPU حقيقي:
@@ -831,7 +832,7 @@ make clean && make && make test
 ```text
 PASS m5_pe -> PE32+ headers, imports, Win64 calls and -t/-o order verified
 ----
-passed=47 failed=0
+passed=49 failed=0
 ```
 
 ---
@@ -1060,7 +1061,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=47 failed=0
+# passed=49 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1069,7 +1070,7 @@ readelf -d build/zvux2
 # There is no dynamic section in this file.
 ```
 
-لو `make test` طلع `passed=47 failed=0` يبقى M7.1 لحد M7.5 تمام، والـ self-host
+لو `make test` طلع `passed=49 failed=0` يبقى M7.1 لحد M7.5 تمام، والـ self-host
 والـ PE لسه زي ما كانوا.
 
 
@@ -1203,7 +1204,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=47 failed=0
+# passed=49 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1288,7 +1289,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=47 failed=0
+# passed=49 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1363,7 +1364,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=47 failed=0
+# passed=49 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1378,7 +1379,8 @@ readelf -d build/zvux2
 - **M7**: M7.1 short-circuit، M7.2 match + deep copy، M7.3 فحص حدود،
   M7.4 hex/binary، M7.5 توسيع السقف — **M7 كامل**.
 - **M8**: اتنفّذ — عندك `make bench N=5` لقياس الأداء على جهازك.
-- **M9**: لسه (أهداف معمارية إضافية).
+- **M9.1/M9.2**: خلصوا (مكتبة + Bitwise).
+- **M9.3+**: لسه (أهداف معمارية إضافية).
 - التشغيل على Windows لسه خطوة بتاعتك؛ الـ PE اتتحقق هيكلياً بـ `check_pe.py`.
 
 
@@ -1440,14 +1442,14 @@ make bench N=5
 2. `.idx_push` بيقرأ نوع العنصر من `r11` بدل ما يقرأ من `rbx`.
 3. الاختبار `tests/m7_bounds_assign.zx` اتضاف وبيتأكد إن النتيجة `3`.
 
-الاختبار الكامل بقى `passed=47 failed=0` والـ self-host لسه fixed point.
+الاختبار الكامل بقى `passed=49 failed=0` والـ self-host لسه fixed point.
 
 ### 22.5 التحقق
 
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=47 failed=0
+# passed=49 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1459,7 +1461,7 @@ readelf -d build/zvux2
 
 ### 22.6 اللي لسه
 
-M9 بس (أهداف معمارية إضافية). والتشغيل الحقيقي على Windows خطوة بتاعتك؛
+M9.1 وM9.2 خلصوا. أهداف معمارية إضافية (AArch64/Mach-O) لسه. والتشغيل الحقيقي على Windows خطوة بتاعتك؛
 الـ PE اتأكد هيكلياً بـ `check_pe.py`، مش بتشغيل فعلي على Windows من هنا.
 
 
@@ -1552,7 +1554,7 @@ done
 
 `tests/m9_stdlib.zx` بيمتحن كل الدوال دي، واتضاف `expect_ok_bundled` في
 `tests/run.sh` عشان يجمّع الملف أولاً وبعدين يترجمه ويشغّله.
-النتيجة الكاملة بقت `passed=47 failed=0`.
+النتيجة الكاملة بقت `passed=49 failed=0`.
 
 ### 24.6 حدود صادقة (مهم)
 
@@ -1569,3 +1571,65 @@ done
 
 هنتابع في مرحلة الإنشاء: إضافات لغوية (زي bitwise ops وbreak/continue)،
 ثم توسيع المكتبة، وبعدين مرحلة التطوير التواصلي اللي انت عايزها.
+
+
+---
+
+## 25) M9.2: الـ Bitwise operators بالتفصيل ✅
+
+### 25.1 إيه اللي اتضاف
+
+ست معاملات جديدة خلّوا Zvux أقرب للغات النظام الحقيقية:
+
+| المعامل | الاسم | مثال | النتيجة |
+|---|---|---|---|
+| `&` | AND | `12 & 10` | `8` |
+| `|` | OR | `12 | 10` | `14` |
+| `^` | XOR | `12 ^ 10` | `6` |
+| `~` | NOT | `~0` | `-1` |
+| `<<` | شيفت لليسار | `1 << 4` | `16` |
+| `>>` | شيفت حسابي لليمين | `16 >> 2` | `4` |
+
+اتعملوا في `bootstrap/stage0.asm` **و** `bootstrap/compiler.zx`، يعني
+المترجم الذاتي نفسه فاهمهم، والـ fixed point (`zvux2 == zvux3`) لسه شغال.
+
+### 25.2 الأولويات ببساطة
+
+من الأعلى للأقل: `<< >>` → `+ -` → المقارنات → `&` → `^` → `|`.
+فـ `1 | 2 & 4` معناها `1 | (2 & 4)` وطلعت `1`.
+
+### 25.3 القوسين مع `~`
+
+المعامل الأحادي في الـ Pratt parser محتاج قوسين لو بعده حاجة:
+
+```zvux
+print((~5) & 3);   // 2 — صح
+print(~5 & 3);      // خطأ "unexpected token"
+```
+
+دى مش مشكلة ناقصة؛ دى طريقة الـ parser الحالية، وهتتحسن في مرحلة التطوير.
+
+### 25.4 الاختبار
+
+`tests/m9_bitwise.zx` مكتوب بالصيغة الصارمة (`;`) عشان يتترجم بالاتنين:
+
+```bash
+./build/zvux0 tests/m9_bitwise.zx -o a && ./a
+./build/zvux2 tests/m9_bitwise.zx -o b && ./b
+# الاتنين: 8 / 14 / 6 / 255 / 16 / 15 / 4 / 1 / 2
+```
+
+وضيفنا اختبار تالت في `run.sh` بيترجم نفس الملف بـ `zvux2` ويقارن النتيجة.
+الإجمالي بقى `passed=49 failed=0`.
+
+### 25.5 حدود صادقة
+
+- المترجم الذاتي بيطبع الأعداد السالبة غلط (`-` وبعدين NUL) — باگ قديم
+  في `emit_print_int`، مش من Bitwise. عشان كده اختبارنا استخدم قيم موجبة.
+- الشيفتات حالياً على 32-bit.
+
+### 25.6 اللي بعده
+
+دلوقتي إحنا في وضع الإنشاء وخلصنا M9.1 وM9.2. الخطوة اللي بعدها:
+توسيع المكتبة (Result helpers / إدخال/إخراج) وبعدين نبدأ مرحلة التطوير
+اللي انت عايزها.

@@ -1,0 +1,11 @@
+// M9.2: bitwise operators in Stage-0 and the self-hosted compiler.
+print(12 & 10);
+print(12 | 10);
+print(12 ^ 10);
+print((~0) & 255);
+print(1 << 4);
+print(255 >> 4);
+print(16 >> 2);
+print(1 | 2 & 4);
+print((~5) & 3);
+exit(0);

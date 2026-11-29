@@ -198,6 +198,11 @@ phdr2:
 %define TK_NULL        45
 %define TK_MATCH      46
 %define TK_FATARROW   47
+%define TK_PIPE       48
+%define TK_CARET      49
+%define TK_TILDE      50
+%define TK_SHL        51
+%define TK_SHR        52
 
 ; Expression/symbol types (stored in G_EXPR_TYPE and symbol record +16)
 %define TY_INT         0
@@ -1058,6 +1063,10 @@ lex_source:
     je .amp_check
     cmp al, '|'
     je .pipe_check
+    cmp al, '^'
+    je .caret_check
+    cmp al, '~'
+    je .tilde_check
     mov [r15+G_LINE], r11
     mov [r15+G_COL], r12
     mov rbx, msg_badchar
@@ -1087,11 +1096,15 @@ lex_source:
 .lt_check:
     cmp byte [r10+1], '='
     je .op_le
+    cmp byte [r10+1], '<'
+    je .op_shl
     mov rax, TK_LT
     jmp .op_emit1
 .gt_check:
     cmp byte [r10+1], '='
     je .op_ge
+    cmp byte [r10+1], '>'
+    je .op_shr
     mov rax, TK_GT
     jmp .op_emit1
 .amp_check:
@@ -1104,8 +1117,23 @@ lex_source:
     jmp .op_emit2
 .pipe_check:
     cmp byte [r10+1], '|'
-    jne .badchar
+    je .pipe_pipe
+    mov rax, TK_PIPE
+    jmp .op_emit1
+.pipe_pipe:
     mov rax, TK_OROR
+    jmp .op_emit2
+.caret_check:
+    mov rax, TK_CARET
+    jmp .op_emit1
+.tilde_check:
+    mov rax, TK_TILDE
+    jmp .op_emit1
+.op_shl:
+    mov rax, TK_SHL
+    jmp .op_emit2
+.op_shr:
+    mov rax, TK_SHR
     jmp .op_emit2
 .badchar:
     mov [r15+G_LINE], r11
@@ -2734,6 +2762,16 @@ parse_expr:
     je .slash
     cmp rax, TK_PCT
     je .pct
+    cmp rax, TK_PIPE
+    je .bit_or
+    cmp rax, TK_CARET
+    je .bit_xor
+    cmp rax, TK_AMP
+    je .bit_and
+    cmp rax, TK_SHL
+    je .bit_shl
+    cmp rax, TK_SHR
+    je .bit_shr
     pop r12
     ret
 .plus:
@@ -2825,6 +2863,92 @@ parse_expr:
     EB 0xF9
     EB 0x89                             ; mov eax,edx
     EB 0xD0
+    jmp .ploop
+
+.bit_or:
+    cmp r12d, 3
+    jg .done_op
+    EB 0x50
+    call next_tok
+    mov r12d, 4
+    call parse_expr
+    pop r12
+    push r12
+    EB 0x89
+    EB 0xC2
+    EB 0x58
+    EB 0x89
+    EB 0xD1
+    EB 0x09                             ; or eax,ecx
+    EB 0xC8
+    jmp .ploop
+.bit_xor:
+    cmp r12d, 3
+    jg .done_op
+    EB 0x50
+    call next_tok
+    mov r12d, 4
+    call parse_expr
+    pop r12
+    push r12
+    EB 0x89
+    EB 0xC2
+    EB 0x58
+    EB 0x89
+    EB 0xD1
+    EB 0x31                             ; xor eax,ecx
+    EB 0xC8
+    jmp .ploop
+.bit_and:
+    cmp r12d, 4
+    jg .done_op
+    EB 0x50
+    call next_tok
+    mov r12d, 5
+    call parse_expr
+    pop r12
+    push r12
+    EB 0x89
+    EB 0xC2
+    EB 0x58
+    EB 0x89
+    EB 0xD1
+    EB 0x21                             ; and eax,ecx
+    EB 0xC8
+    jmp .ploop
+.bit_shl:
+    cmp r12d, 6
+    jg .done_op
+    EB 0x50
+    call next_tok
+    mov r12d, 7
+    call parse_expr
+    pop r12
+    push r12
+    EB 0x89
+    EB 0xC2
+    EB 0x58
+    EB 0x89
+    EB 0xD1                             ; ecx = shift count
+    EB 0xD3                             ; shl eax,cl
+    EB 0xE0
+    jmp .ploop
+.bit_shr:
+    cmp r12d, 6
+    jg .done_op
+    EB 0x50
+    call next_tok
+    mov r12d, 7
+    call parse_expr
+    pop r12
+    push r12
+    EB 0x89
+    EB 0xC2
+    EB 0x58
+    EB 0x89
+    EB 0xD1                             ; ecx = shift count
+    EB 0xD3                             ; sar eax,cl
+    EB 0xF8
     jmp .ploop
 
 ; Common part of every binary operator: lhs in eax (pushed), rhs just parsed.
@@ -3047,6 +3171,8 @@ parse_primary:
     je .bang
     cmp rax, TK_AMP
     je .amp
+    cmp rax, TK_TILDE
+    je .tilde
     cmp rax, TK_STAR
     je .star
     cmp rax, TK_LBRACKET
@@ -3122,6 +3248,14 @@ parse_primary:
     call emit_loadzx_eax_ptr
     mov rax, TK_RBRACKET
     call expect
+    call set_int_type
+    ret
+.tilde:
+    call next_tok
+    mov r12d, 7
+    call parse_expr
+    EB 0xF7                             ; not eax
+    EB 0xD0
     call set_int_type
     ret
 .amp:

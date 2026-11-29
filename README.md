@@ -1,4 +1,4 @@
-# Zvux — v1.0 (M1–M6) + M7.1–M7.5 + M8 + M9.1: من assembly نقي إلى مترجم يترجم نفسه #
+# Zvux — v1.0 (M1–M6) + M7.1–M7.5 + M8 + M9.1–M9.2: من assembly نقي إلى مترجم يترجم نفسه #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
@@ -18,7 +18,7 @@
 > M7.4: hex/binary literals وتشخيص رقمي أدق → `passed=40 failed=0`.
 > M7.5: توسيع سقف الدوال والمحليات في الـ self-host → `passed=44 failed=0`.
 > M8: مقاييس أداء قابلة للتكرار + إصلاح regression في فحص الحدود → `passed=45 failed=0`.
-> M9.1: مكتبة قياسية نقية بـ Zvux + أداة `import` → `passed=47 failed=0`.
+> M9.1: مكتبة قياسية نقية بـ Zvux + أداة `import` → `passed=49 failed=0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -1126,7 +1126,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=47 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=49 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1168,7 +1168,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=47 failed=0
+make clean && make && make test          # passed=49 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1280,7 +1280,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=47 failed=0  (من ضمنها m7_match و m7_error_match)
+# passed=49 failed=0  (من ضمنها m7_match و m7_error_match)
 make inspect-m6
 # self-host fixed point zvux2 == zvux3 لسه شغال
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1370,7 +1370,7 @@ index out of bounds
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=47 failed=0
+# passed=49 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1437,7 +1437,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=47 failed=0
+# passed=49 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1488,7 +1488,7 @@ python3 tests/check_pe.py build/m5_pe.exe
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=47 failed=0
+# passed=49 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1502,7 +1502,8 @@ readelf -d build/zvux2
 - **M1–M6**: مكتملين ومُثبتين (v1.0.0 عند `5a72c08`).
 - **M7**: M7.1 short-circuit، M7.2 `match` + deep copy، M7.3 فحص حدود,
   M7.4 hex/binary، M7.5 توسيع السقف — **كلهم تمّوا وتأكدوا**.
-- **لسه**: M8 (benchmarks/قياس الأداء على جهازك) وM9 (أهداف معمارية زي AArch64/Mach-O).
+- **اتعمل**: M8 (benchmarks) وM9.1 (stdlib + import) وM9.2 (bitwise).
+- **لسه**: أهداف معمارية إضافية زي AArch64/Mach-O.
 - التشغيل الفعلي على Windows لسه خطوة بتاعتك؛ الهيكل اتتحقق منه بـ `check_pe.py`.
 
 
@@ -1563,7 +1564,7 @@ ARM)، هيطبع تحذير إن الأرقام داخلها overhead من `qem
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=47 failed=0
+# passed=49 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1575,7 +1576,7 @@ python3 tests/check_pe.py build/m5_pe.exe
 
 ### 22.5 اللي لسه
 
-M9 (أهداف معمارية إضافية زي AArch64 وMach-O) لسه لم يبدأ. والتشغيل الفعلي
+M9.1 وM9.2 اكتملوا. أهداف معمارية إضافية زي AArch64 وMach-O لسه لم تبدأ. والتشغيل الفعلي
 على Windows لسه خطوة بتاعتك على اللابتوب — هيكل PE اتأكد منه `check_pe.py` بس.
 
 
@@ -1651,7 +1652,7 @@ bash tools/zxbundle.sh demo.zx -o build/demo.bundled.zx
 
 ```bash
 make clean && make && make test
-# passed=47 failed=0
+# passed=49 failed=0
 make bundle
 make inspect-m6
 python3 tests/check_pe.py build/m5_pe.exe
@@ -1665,3 +1666,67 @@ python3 tests/check_pe.py build/m5_pe.exe
   مصفوفة/شريحة كمعامل مباشر؛ دوال النصوص بتاخد عنوان النص كـ `i64`.
 - `stdlib/array.zx` بياخد `&a` وطول صريح؛ الفحص هنا على مسؤولية المستدعي لأنه بيستخدم `get64/put64` المباشرين.
 - `stdlib/io.zx` يعتمد على `write` (Linux builtin) فمش متاح في هدف PE.
+
+
+---
+
+## 25) Milestone 9.2: bitwise operators
+
+### 25.1 المعاملات الجديدة
+
+| المعامل | المعنى | مثال |
+|---|---|---|
+| `&` | AND بتّي (ثنائي) | `12 & 10` → `8` |
+| `\|` | OR بتّي | `12 \| 10` → `14` |
+| `^` | XOR بتّي | `12 ^ 10` → `6` |
+| `~` | NOT أحادي | `~0` → `-1` |
+| `<<` | تحويل لليسار | `1 << 4` → `16` |
+| `>>` | تحويل حسابي لليمين | `16 >> 2` → `4` |
+
+القواعد مطبّقة **في المترجمين معاً**: `bootstrap/stage0.asm` و
+`bootstrap/compiler.zx`، فالـ self-host fixed point لسه شغال.
+
+### 25.2 الأولويات
+
+`\|` و`^` أقل من `&`، و`&` أقل من المقارنات، و`<<`/`>>` أعلى من الجمع.
+عشان كده `1 | 2 & 4` = `1` (زي C).
+
+### 25.3 فخّ مهم
+
+زي `!`، المعامل الأحادي `~` محتاج قوسين لو بعده معامل ثنائي:
+
+```zvux
+print((~5) & 3)   // صح
+print(~5 & 3)      // خطأ: استخدم قوسين
+```
+
+ده سلوك حالي في الـ Pratt parser، مش TODO مخفي.
+
+### 25.4 الاختبار
+
+`tests/m9_bitwise.zx` مكتوب بصيغة Zvux Core بالـ `;` عشان يترجم
+بالـ zvux0 وبالـ zvux2. الاتنين بيطلعوا نفس النتيجة:
+
+```text
+8
+14
+6
+255
+16
+15
+4
+1
+2
+```
+
+```bash
+make clean && make && make test
+# passed=49 failed=0
+```
+
+### 25.5 حدود صادقة
+
+- المترجم الذاتي لسه بيطبع الأعداد السالبة بشكل غلط (`-` ثم NUL) — ده
+  باگ قديم في `emit_print_int` مش ناتج عن Bitwise. الاختبار المشترك بيستخدم
+  قيم موجبة بس عشان يفضل المقارنة صادقة.
+- التحويلات بتاعت `<<`/`>>` على 32-bit (`eax`) في الوقت الحالي.
