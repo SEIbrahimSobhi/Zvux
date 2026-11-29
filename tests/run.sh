@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (M1-M14: x86-64, PE, self-host, AArch64, WASM).
+# ZVUX acceptance tests (M1-M15: x86-64, PE, self-host, AArch64, WASM).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -352,6 +352,22 @@ expect_wasm() {
         pass=$((pass+1))
     else
         echo "FAIL m14_wasm_data: bad module structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
+
+    local bin3="build/m15_wasm_fn.wasm"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-wasm tests/m15_wasm_fn.zx -o "$bin3" >>"$log" 2>&1; then
+        echo "FAIL m15_wasm_fn: cannot compile test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_wasm.sh "$bin3" >>"$log" 2>&1; then
+        echo "PASS m15_wasm_fn (params + return + recursion, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m15_wasm_fn: bad module structure"
         cat "$log"
         fail=$((fail+1))
     fi

@@ -51,9 +51,13 @@ build/m13_wasm.wasm: build/zvux-wasm tests/m13_wasm.zx
 build/m14_wasm_data.wasm: build/zvux-wasm tests/m14_wasm_data.zx
 	$(RUN) ./build/zvux-wasm tests/m14_wasm_data.zx -o build/m14_wasm_data.wasm
 
-test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm
+build/m15_wasm_fn.wasm: build/zvux-wasm tests/m15_wasm_fn.zx
+	$(RUN) ./build/zvux-wasm tests/m15_wasm_fn.zx -o build/m15_wasm_fn.wasm
+
+test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm
 	bash tests/check_wasm.sh build/m13_wasm.wasm
 	bash tests/check_wasm.sh build/m14_wasm_data.wasm
+	bash tests/check_wasm.sh build/m15_wasm_fn.wasm
 
 bench: build/zvux0
 	bash tests/bench.sh $(N)
