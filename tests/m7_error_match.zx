@@ -1,0 +1,7 @@
+// M7.2 diagnostic: match only accepts Result values.
+let x = 5
+match (x) {
+    Ok(y) => { print(y) }
+    Err(z) => { print(z) }
+}
+exit(0)

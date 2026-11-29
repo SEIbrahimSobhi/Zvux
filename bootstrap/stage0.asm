@@ -195,6 +195,8 @@ phdr2:
 %define TK_LENKW       43
 %define TK_CONST       44
 %define TK_NULL        45
+%define TK_MATCH      46
+%define TK_FATARROW   47
 
 ; Expression/symbol types (stored in G_EXPR_TYPE and symbol record +16)
 %define TY_INT         0
@@ -227,6 +229,7 @@ phdr2:
 %define HASH_LEN       0x12726a191dcc2b4c
 %define HASH_CONST     0x65c9718e19e3df34
 %define HASH_NULL      0x5b9bc4ba528108e4
+%define HASH_MATCH     0xc3bfe3a4fe4c13f6
 %define HASH_WRITE     0xb93a12b0d06caefc
 %define HASH_READ      0x4ce6531fbfddd605
 %define HASH_OPEN      0xf84f97b4633670e9
@@ -820,6 +823,9 @@ lex_source:
     mov rbx, [hash_null]
     cmp rax, rbx
     je .kw_null
+    mov rbx, [hash_match]
+    cmp rax, rbx
+    je .kw_match
     mov rax, TK_IDENT
     mov rcx, r8
     call lex_emit_token
@@ -899,6 +905,11 @@ lex_source:
     xor rcx, rcx
     call lex_emit_token
     jmp .loop
+.kw_match:
+    mov rax, TK_MATCH
+    xor rcx, rcx
+    call lex_emit_token
+    jmp .loop
 
 .operator:
     mov al, [r10]                       ; is_ident_start may have zeroed al
@@ -959,10 +970,15 @@ lex_source:
     mov rax, TK_MINUS
     jmp .op_emit1
 .eq_check:
+    cmp byte [r10+1], '>'
+    je .op_fatarrow
     cmp byte [r10+1], '='
     je .op_eqeq
     mov rax, TK_EQ
     jmp .op_emit1
+.op_fatarrow:
+    mov rax, TK_FATARROW
+    jmp .op_emit2
 .bang_check:
     cmp byte [r10+1], '='
     je .op_ne
@@ -1894,6 +1910,8 @@ parse_statement:
     je .return
     cmp rax, TK_IF
     je .if
+    cmp rax, TK_MATCH
+    je .match
     cmp rax, TK_WHILE
     je .while
     cmp rax, TK_FOR
@@ -1937,6 +1955,9 @@ parse_statement:
     jmp .tail
 .if:
     call parse_if
+    jmp .tail
+.match:
+    call parse_match
     jmp .tail
 .while:
     call parse_while
@@ -2188,6 +2209,136 @@ parse_if:
     mov rcx, [r15+G_CODE_LEN]
     call set_patch_target
     ret
+
+parse_match:
+    call next_tok                       ; consume 'match'
+    mov rax, TK_LPAREN
+    call expect
+    mov r12d, 1
+    call parse_expr                     ; eax = Result tag
+    cmp qword [r15+G_EXPR_TYPE], TY_RESULT
+    jne .bad_result
+    mov rax, TK_RPAREN
+    call expect
+    mov rax, TK_LBRACE
+    call expect                         ; consume the match body '{'
+    mov r10, [r15+G_EXPR_BASE]          ; base of [tag][payload]
+    push r10                            ; keep base across both arms
+
+    EB 0x85                             ; test eax,eax (Ok tag = 0, Err tag = 1)
+    EB 0xC0
+    EB 0x0F                             ; jnz err_arm
+    EB 0x85
+    E4 0
+    xor eax, eax
+    xor ecx, ecx
+    call add_patch
+    mov rax, [r15+G_LAST_PATCH]
+    push rax                            ; err patch
+
+    ; ---- Ok arm -----------------------------------------------------------
+    cmp qword [r13+TK_KIND], TK_IDENT
+    jne .bad_arm
+    mov rbx, [r13+TK_VAL]               ; arm constructor hash
+    mov rax, TK_IDENT
+    call expect
+    mov rax, [hash_ok]
+    cmp rbx, rax
+    jne .bad_arm
+    mov rax, TK_LPAREN
+    call expect
+    cmp qword [r13+TK_KIND], TK_IDENT
+    jne .bad_arm
+    mov rbx, [r13+TK_VAL]               ; bound name hash
+    mov rax, TK_IDENT
+    call expect
+    mov rax, TK_RPAREN
+    call expect
+    mov rax, TK_FATARROW
+    call expect
+    mov rax, TK_LBRACE
+    call expect
+    mov rax, rbx
+    mov rcx, TY_INT
+    xor rdx, rdx
+    call add_sym                        ; new slot for the copied payload
+    push rax                            ; bound slot
+    mov r11, [rsp]                      ; bound slot
+    mov r10, [rsp+16]                   ; Result base (under err patch)
+    mov rax, r10
+    add rax, 8
+    call emit_load_disp32               ; eax = payload copy
+    mov rax, r11
+    call emit_store_eax_disp32          ; deep copy into new slot
+    pop rax                             ; drop bound slot
+    call parse_block_body
+
+    EB 0xE9                             ; jmp end
+    E4 0
+    xor eax, eax
+    xor ecx, ecx
+    call add_patch
+    mov rax, [r15+G_LAST_PATCH]
+    push rax                            ; end patch
+
+    mov rcx, [r15+G_CODE_LEN]           ; err_arm starts here
+    mov rax, [rsp+8]
+    call set_patch_target
+
+    ; ---- Err arm ----------------------------------------------------------
+    cmp qword [r13+TK_KIND], TK_IDENT
+    jne .bad_arm
+    mov rbx, [r13+TK_VAL]               ; arm constructor hash
+    mov rax, TK_IDENT
+    call expect
+    mov rax, [hash_err]
+    cmp rbx, rax
+    jne .bad_arm
+    mov rax, TK_LPAREN
+    call expect
+    cmp qword [r13+TK_KIND], TK_IDENT
+    jne .bad_arm
+    mov rbx, [r13+TK_VAL]               ; bound name hash
+    mov rax, TK_IDENT
+    call expect
+    mov rax, TK_RPAREN
+    call expect
+    mov rax, TK_FATARROW
+    call expect
+    mov rax, TK_LBRACE
+    call expect
+    mov rax, rbx
+    mov rcx, TY_INT
+    xor rdx, rdx
+    call add_sym                        ; new slot for the copied payload
+    push rax                            ; bound slot
+    mov r11, [rsp]                      ; bound slot
+    mov r10, [rsp+24]                   ; Result base (under end + err patches)
+    mov rax, r10
+    add rax, 8
+    call emit_load_disp32               ; eax = payload copy
+    mov rax, r11
+    call emit_store_eax_disp32          ; deep copy into new slot
+    pop rax                             ; drop bound slot
+    call parse_block_body
+
+    mov rcx, [r15+G_CODE_LEN]           ; end label starts here
+    mov rax, [rsp]
+    call set_patch_target
+    pop rax                             ; end patch
+    pop rax                             ; err patch
+    pop rax                             ; Result base
+    mov rax, TK_RBRACE
+    call expect
+    ret
+.bad_result:
+    mov rbx, msg_match_result
+    mov r12, msg_match_result.len
+    call fatal
+.bad_arm:
+    mov rbx, msg_match_arm
+    mov r12, msg_match_arm.len
+    call fatal
 
 parse_while:
     call next_tok                       ; consume 'while'
@@ -4985,6 +5136,7 @@ hash_struct:    dq HASH_STRUCT
 hash_len:       dq HASH_LEN
 hash_const:     dq HASH_CONST
 hash_null:      dq HASH_NULL
+hash_match:     dq HASH_MATCH
 
 hash_ok:        dq 0x091d5d07b5b33dcf
 hash_err:       dq 0xd90625198e16ea2c
@@ -5106,6 +5258,10 @@ msg_bad_result: db "expected Result[T, E] type annotation"
 .len           equ $ - msg_bad_result
 msg_result_expr: db "expected a Result value"
 .len           equ $ - msg_result_expr
+msg_match_result: db "match requires a Result value"
+.len           equ $ - msg_match_result
+msg_match_arm: db "expected Ok(name) or Err(name) arm"
+.len           equ $ - msg_match_arm
 
 align 4096
 zero_page:      times 4096 db 0

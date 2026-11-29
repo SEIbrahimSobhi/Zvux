@@ -1,4 +1,4 @@
-# Zvux — v1.0 (M1–M6): من assembly نقي إلى مترجم يترجم نفسه #
+# Zvux — v1.0 (M1–M6) + M7.1/M7.2: من assembly نقي إلى مترجم يترجم نفسه #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
@@ -13,6 +13,7 @@
 > بوابة M5 اكتملت: `passed=26 failed=0`.
 > بوابة M6 اكتملت: `passed=29 failed=0` وفيها نقطة ثبات (fixed point) `zvux2 == zvux3`.
 > M7.1: short-circuit لـ `&&`/`||` → `passed=30 failed=0`.
+> M7.2: `match` على `Result[T, E]` + deep copy للـ payload → `passed=32 failed=0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -733,6 +734,7 @@ make inspect-m3                   # يفكّ كود build/m3_struct من 0x4000B
 - لا يوجد GC ولا فحص حدود للشرائح/المصفوفات: `a[5]` على مصفوفة طولها 3 يقرأ خانة مجاورة
   من الإطار. M4 أضاف تشخيصاً ملوّناً، لكن فحص الحدود **وقت التشغيل** ما زال مؤجلاً.
 - `&&` و`||` بقيا short-circuit من M7.1 (انظر اختبار `m7_shortcircuit`).
+- M7.2 أضاف `match` على `Result[T, E]` مع نسخة مستقلة من الـ payload (انظر القسم 18).
 - الـ structs لا تدعم التداخل ولا المعلومات الوصفية إلا في حدود 6 حقول i64 لكل struct.
 
 ---
@@ -918,10 +920,10 @@ print(unwrap_err(e))   // 7
 ### 15.6 حدود صادقة وفخّ صغير مهم
 
 - كل برنامج `.zx` كان **Linux x86-64 ELF64 فقط** حتى M4؛ من M5 بقى فيه هدف PE32+ كمان (قسم 16).
-- مفيش `match`، مفيش deep copy للـ Result، مفيش generic type checking حقيقي.
+- M7.2 أضاف `match` و deep copy للقيمة جوه `Ok`/`Err`؛ لسه مفيش generic type checking حقيقي.
 - الـ arena بيزيد فقط؛ مفيش `free` ولا فحص تجاوز الـ 8 MiB.
 - مفيش فحص حدود للمصفوفات/الشرائح وقت التشغيل (زي M3).
-- `&&` و`||` بقيا short-circuit من M7.1.
+- `&&` و`||` بقيا short-circuit من M7.1، و`match` اتضاف في M7.2.
 - **فخّ السطر:** الـ lexer بيشيل الـ newline، ف لو كتبت:
 
   ```zvux
@@ -1119,7 +1121,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=29 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=32 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1161,7 +1163,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=29 failed=0
+make clean && make && make test          # passed=32 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1177,3 +1179,119 @@ make inspect-m6                         # readelf + فحص PE
 حدود صادقة: نسخة الـ self-hosting بتستخدم "Zvux Core" (جمل منتهية بـ `;`، أرقام عشرية،
 من غير `&&`/`||` أو استدعاءات متداخلة). Stage-0 لسه أوسع. الـ PE اتحقق منه هيكلياً؛
 التشغيل الفعلي على Windows خطوة بتاعتك على اللابتوب.
+
+
+---
+
+## 18) Milestone 7.2: `match` على `Result[T, E]` + deep copy (مكتمل)
+
+### 18.1 إيه اللي كان ناقص؟
+
+في M4 كان فيه `Ok(...)`, `Err(...)`, `is_ok`, `is_err`, `unwrap`, `unwrap_err`،
+بس مفيش طريقة منظمة تفصل القيمة على حسب النوع. الواحد كان بيكتب:
+
+```zvux
+if (is_ok(r)) { print(unwrap(r)) }
+```
+
+ده شغال، بس فيه حاجتين مزعجتين: الـ `unwrap` بيقرأ من خانة الـ Result
+نفسها ومفيش متغير مستقل، والكود بيطول. M7.2 أضاف **جملة `match`** بصيغة قصيرة واضحة، وخلّى المتغير اللي جوه الذراع بياخد **نسخة مستقلة** من الـ payload.
+
+### 18.2 الصيغة الجديدة
+
+```zvux
+match (expr) {
+    Ok(name) => { ... }
+    Err(name) => { ... }
+}
+```
+
+- `expr` لازم يكون `Result[T, E]`، وإلا المترجم بيقف برسالة
+  `match requires a Result value`.
+- لازم تحط **الذراعين** `Ok(name)` و`Err(name)` بالترتيب ده.
+- `name` متغير جديد جوه الذراع، وبياخد **نسخة** من الـ payload.
+- لو غيّرت `name` جوه الذراع، الـ `Result` الأصلي ما بيتغيرش.
+
+### 18.3 مثال كامل (الاختبار `tests/m7_match.zx`)
+
+```zvux
+let r: Result[i64, i64] = Ok(5)
+match (r) {
+    Ok(x) => {
+        x = 9
+        print(x)
+    }
+    Err(e) => {
+        print(e)
+    }
+}
+print(unwrap(r))
+
+let e = Err(7)
+match (e) {
+    Ok(x) => { print(x) }
+    Err(y) => {
+        y = 11
+        print(y)
+    }
+}
+print(unwrap_err(e))
+exit(0)
+```
+
+المخرجات:
+
+```text
+9
+5
+11
+7
+```
+
+أول سطر `9` معناه إن `x = 9` اشتغل على النسخة. التاني `5` معناه إن `r` الأصلي
+لسه `Ok(5)` — يعني الـ deep copy شغال فعلاً. التالت والرابع نفس الحكاية مع `Err`.
+
+### 18.4 إيه اللي اتعمل في `bootstrap/stage0.asm`؟
+
+1. كلمة `match` اضافت في جدول الـ keywords بالـ FNV-1a hash
+   `0xc3bfe3a4fe4c13f6`، والرمز الجديد `=>` (`TK_FATARROW`) اتضاف للـ lexer.
+2. `parse_statement` بقى يوزّع `TK_MATCH` على روتين `parse_match`.
+3. `parse_match` بينادي `parse_expr` على `(expr)` ويتأكد إن `G_EXPR_TYPE == TY_RESULT`.
+4. بيطلّع `test eax,eax` + `jnz` على ذراع `Err` (لأن `Ok = 0` و`Err = 1`)،
+   والقفزات كلها بتتعمل بـ `add_patch` / `set_patch_target` — مفيش عناوين ثابتة بالأيد.
+5. لكل ذراع بيحجز خانة جديدة بـ `add_sym`، ثم يطلّع:
+
+   ```asm
+   mov rax, [rbp+base+8]     ; payload
+   mov [rbp+new_slot], rax   ; نسخة مستقلة
+   ```
+
+   من غير ما نلمس الـ Result الأصلي.
+6. في الاختبار `tests/m7_error_match.zx` بنتأكد إن `match` على عدد عادي بيرفض
+   برسالة واضحة.
+
+### 18.5 التحقق
+
+```bash
+cd Zvux
+make clean && make && make test
+# passed=32 failed=0  (من ضمنها m7_match و m7_error_match)
+make inspect-m6
+# self-host fixed point zvux2 == zvux3 لسه شغال
+python3 tests/check_pe.py build/m5_pe.exe
+# PE32+ structure OK
+readelf -d build/zvux2
+# There is no dynamic section in this file.
+```
+
+مهم: `bootstrap/compiler.zx` ما اتغيرش، فالـ self-host لسه Zvux Core نقي والـ
+fixed point قايم. الـ `match` دلوقتي جزء من **Stage-0** بس؛ نسخة الـ self-host
+ما بتستخدمش في ترجمة نفسها.
+
+### 18.6 اللي لسه داخل M7
+
+1. M7.3: فحص حدود المصفوفات/الشرائح وقت التشغيل.
+2. M7.4: hex/binary literals وتشخيص أدق.
+3. M7.5: توسيع سقف دوال/محليات المترجم الذاتي.
+
+يعني M7.1 وM7.2 بس اللي اتعملوا، مش كل M7.

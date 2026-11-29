@@ -1,6 +1,6 @@
-# دليل Zvux العربي — النسخة التعليمية الموحّدة (M1–M6)
+# دليل Zvux العربي — النسخة التعليمية الموحّدة (M1–M6 + M7.1/M7.2)
 
-> هذا الملف هو "الكراسة" اللي طلبتها. اتحدّث بعد M6 وبقى فيه كل حاجة من أول سطر كود لحظة التشغيل على جهازك.
+> هذا الملف هو "الكراسة" اللي طلبتها. اتحدّث بعد M7.2 وبقى فيه كل حاجة من أول سطر كود لحظة التشغيل على جهازك.
 > كل الكلام هنا بالعربي وبتفصيل، ومكتوب عشان تفتحه وتطبّق منه خطوة بخطوة على جهازك.
 
 ---
@@ -27,8 +27,10 @@
 | M4 | const، null، arena، Result، تشخيص ملوّن | 22 اختبار |
 | M5 | syscall stdlib + هدف PE32+ | 26 اختبار |
 | M6 | self-hosting (zvux1/zvux2) + builtins الذاكرة و argc/argv | 29 اختبار |
+| M7.1 | `&&`/`||` بـ short-circuit فعلي | 30 اختبار |
+| M7.2 | `match` على `Result[T, E]` + deep copy | 32 اختبار |
 
-M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. اللي ورانا بعد كده تحسينات زي `match` وhex literals وفحص حدود وقت التشغيل.
+M6 اكتمل: Zvux بقى يترجم نسخته بنفسه (fixed point)، والـ bootstrap لسه assembly نقي. M7.1 وM7.2 اكتملوا كمان: short-circuit و`match` مع deep copy. اللي ورانا بعد كده hex literals وفحص حدود وقت التشغيل.
 
 ---
 
@@ -71,10 +73,10 @@ make test
 
 ```
 ----
-passed=29 failed=0
+passed=32 failed=0
 ```
 
-لو شفت `passed=29 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=32 failed=0` يبقى كل حاجة تمام.
 
 ---
 
@@ -167,6 +169,7 @@ print(false || true)
 ```
 
 > تحديث M7.1: `&&` و`||` دلوقتي **short-circuit**؛ يعني `0 && hit()` ما بيناديش `hit`، و`1 || hit()` كمان ما بيناديش `hit`.
+> تحديث M7.2: `match (r) { Ok(x) => { ... } Err(e) => { ... } }` شغال، و`x`/`e` نسخة مستقلة من الـ payload.
 
 ### if / else
 
@@ -207,7 +210,7 @@ fn fact(n) {
 print(fact(5))      // 120
 ```
 
-الـ ABI بتاع الدوال内部ي: المعاملات في `rdi, rsi, rdx, rcx, r8, r9` والرجوع في `eax`. حد المعاملات 6.
+الـ ABI بتاع الدوال الداخلية: المعاملات في `rdi, rsi, rdx, rcx, r8, r9` والرجوع في `eax`. حد المعاملات 6.
 
 ---
 
@@ -471,7 +474,7 @@ python3 tests/check_pe.py build/m5_pe.exe
 
 1. ثبّت `git nasm binutils xxd` (وزود `qemu-user-static` لو ARM).
 2. `git clone https://github.com/SEIbrahimSobhi/Zvux.git && cd Zvux`.
-3. `make clean && make && make test` → لازم `passed=29 failed=0`.
+3. `make clean && make && make test` → لازم `passed=32 failed=0`.
 4. جرّب `./build/zvux0 tests/m1_arith.zx -o m1 && ./m1`.
 5. جرّب `./build/zvux0 tests/m5_fileio.zx -o m5io && ./m5io`.
 6. جرّب `./build/zvux0 tests/m5_pe.zx -o m5.exe -t pe` ثم `python3 tests/check_pe.py m5.exe`.
@@ -536,7 +539,7 @@ Entry stub بيتولّد تلقائياً ويحفظ `argc`/`argv` في الإ�
 
 ```bash
 cd Zvux
-make clean && make && make test        # passed=29 failed=0
+make clean && make && make test        # passed=32 failed=0
 
 # ثلاثة أجيال من المترجم
 make build/zvux1                      # zvux0 يترجم compiler.zx
@@ -577,7 +580,7 @@ make inspect-m6                       # readelf + نفس فحص PE بتاع M5
 ### 13.7 الخلاصة النهائية للتسليم
 
 1. `git clone https://github.com/SEIbrahimSobhi/Zvux.git`
-2. `cd Zvux && make clean && make && make test` → `passed=29 failed=0`
+2. `cd Zvux && make clean && make && make test` → `passed=32 failed=0`
 3. `make build/zvux2` ثم `cmp -s build/zvux2 build/zvux3` بعد توليع zvux3 → fixed point.
 4. `readelf -d build/zvux1` و`readelf -d build/zvux2` → `There is no dynamic section in this file.`
 5. افحص PE بـ `python3 tests/check_pe.py build/m5_pe.exe`.
@@ -612,7 +615,7 @@ make test 2>&1 | tail -12
 
 ```text
 ----
-passed=29 failed=0
+passed=32 failed=0
 ```
 
 ### 14.2 عزل اختبار PE باليد
@@ -778,7 +781,7 @@ rcx = 0x404563  →  قفزة/work queue قيمة الـ syscall رجّعها ف
 ### 16.2 التحقق اللي اتعمل
 
 ```bash
-make clean && make && make test        # passed=29 failed=0
+make clean && make && make test        # passed=32 failed=0
 ```
 
 وعملنا محاكاة لتخريب `rcx` زي اللي بيحصل على CPU حقيقي:
@@ -813,7 +816,7 @@ make clean && make && make test
 ```text
 PASS m5_pe -> PE32+ headers, imports, Win64 calls and -t/-o order verified
 ----
-passed=29 failed=0
+passed=32 failed=0
 ```
 
 ---
@@ -907,11 +910,153 @@ python3 tests/check_pe.py build/m5_pe.exe
 
 مهم: الـ self-hosting نفسه ما اتغيرش؛ `bootstrap/compiler.zx` لسه Zvux Core نقي، والـ fixed point `zvux2 == zvux3` لسه قايم.
 
-### 17.5 اللي لسه داخل M7
+### 17.5 اللي اتنفّذ من M7 بعد M7.1
 
-1. M7.2: `match` على `Result[T, E]` + deep copy.
-2. M7.3: فحص حدود المصفوفات وقت التشغيل.
-3. M7.4: hex/binary literals وتشخيص أدق.
-4. M7.5: توسيع سقف دوال/محليات المترجم الذاتي.
+M7.2 اتعمل واتشرح بالتفصيل في القسم 18. اللي لسه:
 
-يعني M7.1 بس اللي اتعمل، مش كل M7.
+1. M7.3: فحص حدود المصفوفات وقت التشغيل.
+2. M7.4: hex/binary literals وتشخيص أدق.
+3. M7.5: توسيع سقف دوال/محليات المترجم الذاتي.
+
+يعني M7.1 وM7.2 بس اللي اتعملوا، مش كل M7.
+
+
+---
+
+## 18) M7.2: `match` على `Result[T, E]` + deep copy ✅
+
+### 18.1 ليه محتاجين `match`؟
+
+الـ `Result` اتضاف في M4، لكن طريقة استخراجه كانت `if (is_ok(r)) { unwrap(r) }`.
+دي شغالة بس فيها مشكلتين:
+
+1. الكود بيطول، و`unwrap` بيرجّع نفس الخانة مش نسخة، فأي تعديل عليها بيوصل للأصل.
+2. مفيش فصل واضح بين حالة النجاح وحالة الخطأ زي اللغات الحديثة.
+
+M7.2 حلّ المشكلتين: أضاف **جملة `match`**، وخلّى المتغير جوه الذراع ياخد **نسخة مستقلة**.
+
+### 18.2 الصيغة بالظبط
+
+```zvux
+match (expr) {
+    Ok(name) => { ... }
+    Err(name) => { ... }
+}
+```
+
+القواعد:
+
+- `expr` لازم يكون `Result[T, E]`. لو كتبت `match (5)` المترجم هيقف ويقول:
+  `match requires a Result value`.
+- لازم تكتب الذراعين اتنين: `Ok(name)` وبعده `Err(name)`.
+- `=>` معناها "ادخل الذراع". الرمز ده اضاف للـ lexer كـ token جديد.
+- `name` متغير جديد. لو غيّرته، الأصل ما بيتغيرش (deep copy).
+- الـ Result الأصلي يفضل زي ما هو بعد الـ `match`.
+
+### 18.3 المثال الكامل من الاختبار
+
+```zvux
+let r: Result[i64, i64] = Ok(5)
+match (r) {
+    Ok(x) => {
+        x = 9
+        print(x)
+    }
+    Err(e) => {
+        print(e)
+    }
+}
+print(unwrap(r))
+
+let e = Err(7)
+match (e) {
+    Ok(x) => { print(x) }
+    Err(y) => {
+        y = 11
+        print(y)
+    }
+}
+print(unwrap_err(e))
+exit(0)
+```
+
+شغّله:
+
+```bash
+./build/zvux0 tests/m7_match.zx -o build/m7_match.bin
+./build/m7_match.bin
+```
+
+المتوقع:
+
+```text
+9
+5
+11
+7
+```
+
+السطر الأول `9` معناه إن `x = 9` اشتغل على النسخة. السطر التاني `5` معناه إن
+`r` لسه `Ok(5)`. كده الـ deep copy اتأكد. في حالة `Err` كمان: `y = 11` طلع `11`
+و`unwrap_err(e)` طلع `7`.
+
+### 18.4 جوّه المترجم: إيه اللي حصل بالظبط؟
+
+كل التغيير في `bootstrap/stage0.asm`، من غير أي ملف runtime أو مكتبة:
+
+1. الـ lexer عرّف كلمة `match` (FNV-1a hash: `0xc3bfe3a4fe4c13f6`) والرمز `=>`
+   (`TK_FATARROW`). قبل كده `=>` كان هيقرأ كـ `=` وبعده `>`، دلوقتي بقى token واحد.
+2. `parse_statement` بقى يعرف `TK_MATCH` ويروّح لروتين `parse_match`.
+3. `parse_match` بيقرأ `(expr)` ويتأكد إن نوعها `TY_RESULT` قبل ما يطلّع أي كود.
+4. لأن `Ok = 0` و`Err = 1`، الكود المولّد بيعمل:
+
+   ```asm
+   ; بعد ما eax == tag
+   test eax,eax
+   jnz err_label
+   ; هنا ذراع Ok
+   jmp end_label
+   err_label:
+   ; هنا ذراع Err
+   end_label:
+   ```
+
+   والقفزات مترقّعة بـ `add_patch` / `set_patch_target`، يعني مفيش رقم عنوان
+   مكتوب بالأيد (no magic offsets) — زي باقي المترجم.
+5. في بداية كل ذراع بيحجز خانة جديدة بـ `add_sym` ويطلّع:
+
+   ```asm
+   mov rax, [rbp+base+8]      ; خذ الـ payload
+   mov [rbp+new_slot], rax    ; انسخه في المتغير الجديد
+   ```
+
+   دي هي الـ deep copy: المتغير الجديد خانته لوحده، مش مؤشر على خانة الـ Result.
+6. الاختبار السلبي `tests/m7_error_match.zx` بيتأكد إن استخدام `match` على عدد
+   عادي بيرفض برسالة واضحة.
+
+### 18.5 حدود صادقة
+
+- الـ payload حالياً عدد صحيح 32-بت (زي باقي `Result` في M4). المؤشرات والـ
+  nested Result محتاجين امتداد.
+- الـ `match` لازم فيه ذراعين؛ مفيش `_ =>` wildcard لسه.
+- المتغيرات جوه الذراعين بتتحفظ في إطار الدالة زي باقي المتغيرات (مفيش block scoping
+  مستقل لسه)، بس كل ذراع بياخد اسم وخانة جديدة.
+- الـ `match` اضاف في **Stage-0** بس. `bootstrap/compiler.zx` لسه Zvux Core نقي،
+  فالـ fixed point `zvux2 == zvux3` ما اتكسرش.
+
+### 18.6 التحقق الكامل
+
+```bash
+cd Zvux
+make clean && make && make test
+# passed=32 failed=0
+make inspect-m6
+# self-host fixed point zvux2 == zvux3
+python3 tests/check_pe.py build/m5_pe.exe
+# PE32+ structure OK: build/m5_pe.exe bytes: 2560
+readelf -d build/zvux2
+# There is no dynamic section in this file.
+```
+
+لو `make test` طلع `passed=32 failed=0` يبقى M7.1 وM7.2 تمام، والـ self-host
+والـ PE لسه زي ما كانوا.
