@@ -1,0 +1,12 @@
+// M34: && and || must skip a function call on the RHS when possible.
+fn h() -> i64 {
+    print(99)
+    return 1
+}
+print(0 && h())
+print(1 || h())
+print(1 && h())
+print(0 || h())
+print(1 && 0)
+print(0 || 0)
+exit(0)

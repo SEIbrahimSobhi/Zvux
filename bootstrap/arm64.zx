@@ -326,8 +326,8 @@ fn lex(ctx: i64) -> i64 {
                             if (get8(s, i + 1) == 61) { k = 22; two = 1; }
                             else { if (get8(s, i + 1) == 62) { k = 118; two = 1; } }
                         }
-                        if (c == 38) { k = 114; }
-                        if (c == 124) { k = 115; }
+                        if (c == 38) { k = 114; if (get8(s, i + 1) == 38) { k = 123; two = 1; } }
+                        if (c == 124) { k = 115; if (get8(s, i + 1) == 124) { k = 124; two = 1; } }
                         if (c == 94) { k = 116; }
                         if (k == 0) { die_pos(ctx, i, "unknown character"); }
                         add_token(ctx, k, 0, i);
@@ -584,10 +584,22 @@ fn findvar(ctx: i64, name: i64) -> i64 {
     return 0 - 1;
 }
 
+// Strings keep a byte length per variable slot; zero means integer/pointer.
+fn set_strlen(ctx: i64, slot: i64, n: i64) -> i64 {
+    if (slot >= 0) { if (slot < 1024) { put32(get64(ctx, 344), slot * 4, n); } }
+    return 0;
+}
+
+fn get_strlen(ctx: i64, slot: i64) -> i64 {
+    if (slot >= 0) { if (slot < 1024) { return get32(get64(ctx, 344), slot * 4); } }
+    return 0;
+}
+
 fn newvar(ctx: i64, name: i64) -> i64 {
     let i = get64(ctx, 64);
     put32(get64(ctx, 72), i * 4, name);
     put64(ctx, 64, i + 1);
+    set_strlen(ctx, i, 0);
     return i;
 }
 
@@ -641,9 +653,7 @@ fn emit_print(ctx: i64) -> i64 {
     return 0;
 }
 
-fn emit_print_str(ctx: i64, off: i64, slen: i64) -> i64 {
-    let here = 0x4000B0 + get64(ctx, 56);
-    emit32(ctx, ins_adr(1, 0x410000 + off - here));
+fn emit_print_str_tail(ctx: i64, slen: i64) -> i64 {
     emit32(ctx, ins_movz(2, slen));
     emit32(ctx, ins_movz(0, 1));
     emit32(ctx, ins_movz(8, 64));
@@ -658,6 +668,17 @@ fn emit_print_str(ctx: i64, off: i64, slen: i64) -> i64 {
     emit32(ctx, 0xD4000001);
     emit32(ctx, ins_addi(31, 31, 16));
     return 0;
+}
+
+fn emit_print_str(ctx: i64, off: i64, slen: i64) -> i64 {
+    let here = 0x4000B0 + get64(ctx, 56);
+    emit32(ctx, ins_adr(1, 0x410000 + off - here));
+    return emit_print_str_tail(ctx, slen);
+}
+
+fn emit_print_str_ptr(ctx: i64, slen: i64) -> i64 {
+    emit32(ctx, ins_movreg(1, 0));             // x1 = address held by the variable
+    return emit_print_str_tail(ctx, slen);
 }
 
 // The last 8 bytes of the string pool hold the bump pointer.  The writer
@@ -705,6 +726,7 @@ fn emit_alloc(ctx: i64, zero: i64) -> i64 {
 fn parse_primary(ctx: i64) -> i64 {
     let i = get64(ctx, 16);
     let k = tok(ctx, i, 0);
+    put64(ctx, 336, 0);                        // length of a string expression
     if (k == 2) {
         if (tok(ctx, i + 1, 0) == 6) {          // Struct { ... }
             let si = findstruct(ctx, tok(ctx, i, 1));
@@ -721,6 +743,7 @@ fn parse_primary(ctx: i64) -> i64 {
                 let fi = findfield(ctx, si, fnm);
                 if (fi == 0 - 1) { die_at(ctx, i, "unknown field"); }
                 parse_expr(ctx, 1);
+                put64(ctx, 336, 0);
                 emit32(ctx, ins_strx(0, 31, var_off(base + fi)));
                 if (tok(ctx, get64(ctx, 16), 0) == 9) { advance(ctx); }
             }
@@ -758,7 +781,8 @@ fn parse_primary(ctx: i64) -> i64 {
     }
     if (k == 13) {
         advance(ctx);
-        parse_expr(ctx, 7);
+        parse_expr(ctx, 8);
+        put64(ctx, 336, 0);
         emit32(ctx, ins_ldrx(0, 0, 0));
         return 0;
     }
@@ -769,6 +793,15 @@ fn parse_primary(ctx: i64) -> i64 {
         if (v > 65535) { emit32(ctx, ins_movk(0, (v >> 16) & 65535)); }
         return 0;
     }
+    if (k == 3) {
+        let off = tok(ctx, i, 1);
+        let slen = tok(ctx, i, 3);
+        advance(ctx);
+        let here = 0x4000B0 + get64(ctx, 56);
+        emit32(ctx, ins_adr(0, 0x410000 + off - here));
+        put64(ctx, 336, slen);
+        return 0;
+    }
     if (k == 2) {
         let name = tok(ctx, i, 1);
         if (tok(ctx, i + 1, 0) == 4) {
@@ -776,6 +809,7 @@ fn parse_primary(ctx: i64) -> i64 {
                 advance(ctx);
                 advance(ctx);
                 parse_expr(ctx, 1);
+                put64(ctx, 336, 0);
                 expect(ctx, 5);
                 emit_bl(ctx, get64(ctx, 316));
                 return 0;
@@ -784,6 +818,7 @@ fn parse_primary(ctx: i64) -> i64 {
                 advance(ctx);
                 advance(ctx);
                 parse_expr(ctx, 1);
+                put64(ctx, 336, 0);
                 expect(ctx, 5);
                 emit_bl(ctx, get64(ctx, 324));
                 return 0;
@@ -796,6 +831,7 @@ fn parse_primary(ctx: i64) -> i64 {
             while (tok(ctx, get64(ctx, 16), 0) != 5) {
                 if (tok(ctx, get64(ctx, 16), 0) == 0) { die_at(ctx, i, "expected )"); }
                 parse_expr(ctx, 1);
+                put64(ctx, 336, 0);
                 emit32(ctx, ins_strx(0, 31, 2048 + na * 8));
                 na = na + 1;
                 if (tok(ctx, get64(ctx, 16), 0) == 9) { advance(ctx); }
@@ -814,6 +850,15 @@ fn parse_primary(ctx: i64) -> i64 {
         let slot = findvar(ctx, name);
         if (slot == 0 - 1) { die_at(ctx, i, "unknown variable"); }
         if (tok(ctx, get64(ctx, 16), 0) == 23) {
+            if (get_strlen(ctx, slot) > 0) {
+                advance(ctx);
+                parse_expr(ctx, 1);
+                expect(ctx, 24);
+                emit32(ctx, ins_ldrx(1, 31, var_off(slot)));
+                emit32(ctx, ins_addr(0, 1, 0));
+                emit32(ctx, 0x39400000);                 // ldrb w0, [x0]
+                return 0;
+            }
             advance(ctx);
             parse_expr(ctx, 1);
             emit_bounds(ctx, get32(get64(ctx, 200), slot * 4));
@@ -826,6 +871,7 @@ fn parse_primary(ctx: i64) -> i64 {
             emit32(ctx, ins_ldrx(0, 0, 0));
         } else {
             emit32(ctx, ins_ldrx(0, 31, var_off(slot)));
+            put64(ctx, 336, get_strlen(ctx, slot));
         }
         return 0;
     }
@@ -838,18 +884,21 @@ fn parse_primary(ctx: i64) -> i64 {
         expect(ctx, 5);
         let sl = findvar(ctx, nm);
         if (sl == 0 - 1) { die_at(ctx, i, "unknown variable"); }
-        emit32(ctx, ins_movz(0, get32(get64(ctx, 200), sl * 4)));
+        if (get_strlen(ctx, sl) > 0) { emit32(ctx, ins_movz(0, get_strlen(ctx, sl))); }
+        else { emit32(ctx, ins_movz(0, get32(get64(ctx, 200), sl * 4))); }
         return 0;
     }
     if (k == 4) {
         advance(ctx);
         parse_expr(ctx, 1);
+        put64(ctx, 336, 0);
         expect(ctx, 5);
         return 0;
     }
     if (k == 12) {
         advance(ctx);
-        parse_expr(ctx, 7);
+        parse_expr(ctx, 8);
+        put64(ctx, 336, 0);
         emit32(ctx, 0xCB0003E0);
         return 0;
     }
@@ -858,26 +907,29 @@ fn parse_primary(ctx: i64) -> i64 {
 }
 
 fn precedence(k: i64) -> i64 {
-    if (k == 17) { return 2; }
-    if (k == 18) { return 2; }
-    if (k == 19) { return 3; }
-    if (k == 20) { return 3; }
-    if (k == 21) { return 3; }
-    if (k == 22) { return 3; }
-    if (k == 114) { return 2; }
-    if (k == 115) { return 2; }
-    if (k == 116) { return 2; }
-    if (k == 117) { return 6; }
-    if (k == 118) { return 6; }
-    if (k == 11) { return 4; }
-    if (k == 12) { return 4; }
-    if (k == 13) { return 5; }
-    if (k == 14) { return 5; }
-    if (k == 15) { return 5; }
+    if (k == 124) { return 1; }               // ||
+    if (k == 123) { return 2; }               // &&
+    if (k == 17) { return 3; }
+    if (k == 18) { return 3; }
+    if (k == 19) { return 4; }
+    if (k == 20) { return 4; }
+    if (k == 21) { return 4; }
+    if (k == 22) { return 4; }
+    if (k == 114) { return 3; }
+    if (k == 115) { return 3; }
+    if (k == 116) { return 3; }
+    if (k == 117) { return 7; }
+    if (k == 118) { return 7; }
+    if (k == 11) { return 5; }
+    if (k == 12) { return 5; }
+    if (k == 13) { return 6; }
+    if (k == 14) { return 6; }
+    if (k == 15) { return 6; }
     return 0;
 }
 
 fn parse_expr(ctx: i64, minprec: i64) -> i64 {
+    put64(ctx, 336, 0);
     parse_primary(ctx);
     let done = 0;
     while (done == 0) {
@@ -885,33 +937,53 @@ fn parse_expr(ctx: i64, minprec: i64) -> i64 {
         let k = tok(ctx, i, 0);
         let p = precedence(k);
         if (p < minprec) { done = 1; } else {
-            let d = get64(ctx, 120);
-            emit32(ctx, ins_strx(0, 31, temp_off(d)));
-            put64(ctx, 120, d + 1);
-            advance(ctx);
-            parse_expr(ctx, p + 1);
-            put64(ctx, 120, d);
-            emit32(ctx, ins_movreg(1, 0));
-            emit32(ctx, ins_ldrx(0, 31, temp_off(d)));
-            if (k == 11) { emit32(ctx, ins_addr(0, 0, 1)); }
-            if (k == 12) { emit32(ctx, ins_subr(0, 0, 1)); }
-            if (k == 13) { emit32(ctx, ins_mul(0, 0, 1)); }
-            if (k == 14) { emit32(ctx, ins_udiv(0, 0, 1)); }
-            if (k == 114) { emit32(ctx, ins_and(0, 0, 1)); }
-            if (k == 115) { emit32(ctx, ins_orr(0, 0, 1)); }
-            if (k == 116) { emit32(ctx, ins_eor(0, 0, 1)); }
-            if (k == 117) { emit32(ctx, ins_lslv(0, 0, 1)); }
-            if (k == 118) { emit32(ctx, ins_asrv(0, 0, 1)); }
-            if (k == 15) {
-                emit32(ctx, ins_udiv(6, 0, 1));
-                emit32(ctx, ins_msub(6, 6, 1, 0));
-                emit32(ctx, ins_movreg(0, 6));
-            }
-            if (k >= 17) {
-              if (k <= 22) {
+            put64(ctx, 336, 0);
+            if (k == 123 || k == 124) {
+                // &&/|| jump over the RHS at run time and normalise to 0/1.
+                let shortcut = 1;
+                if (k == 123) { shortcut = 0; }
+                advance(ctx);
+                let skip = new_label(ctx);
+                if (k == 123) { emit_cbz(ctx, 0, skip); }
+                else { emit_cbnz(ctx, skip); }
+                parse_expr(ctx, p + 1);
+                emit32(ctx, ins_movz(1, 0));
                 emit32(ctx, ins_cmp(0, 1));
-                emit32(ctx, cset_word(k));
-              }
+                emit32(ctx, cset_word(18));    // 1 when the RHS is non-zero
+                let end = new_label(ctx);
+                emit_b(ctx, end);
+                set_label(ctx, skip);
+                emit32(ctx, ins_movz(0, shortcut));
+                set_label(ctx, end);
+            } else {
+                let d = get64(ctx, 120);
+                emit32(ctx, ins_strx(0, 31, temp_off(d)));
+                put64(ctx, 120, d + 1);
+                advance(ctx);
+                parse_expr(ctx, p + 1);
+                put64(ctx, 120, d);
+                emit32(ctx, ins_movreg(1, 0));
+                emit32(ctx, ins_ldrx(0, 31, temp_off(d)));
+                if (k == 11) { emit32(ctx, ins_addr(0, 0, 1)); }
+                if (k == 12) { emit32(ctx, ins_subr(0, 0, 1)); }
+                if (k == 13) { emit32(ctx, ins_mul(0, 0, 1)); }
+                if (k == 14) { emit32(ctx, ins_udiv(0, 0, 1)); }
+                if (k == 114) { emit32(ctx, ins_and(0, 0, 1)); }
+                if (k == 115) { emit32(ctx, ins_orr(0, 0, 1)); }
+                if (k == 116) { emit32(ctx, ins_eor(0, 0, 1)); }
+                if (k == 117) { emit32(ctx, ins_lslv(0, 0, 1)); }
+                if (k == 118) { emit32(ctx, ins_asrv(0, 0, 1)); }
+                if (k == 15) {
+                    emit32(ctx, ins_udiv(6, 0, 1));
+                    emit32(ctx, ins_msub(6, 6, 1, 0));
+                    emit32(ctx, ins_movreg(0, 6));
+                }
+                if (k >= 17) {
+                    if (k <= 22) {
+                        emit32(ctx, ins_cmp(0, 1));
+                        emit32(ctx, cset_word(k));
+                    }
+                }
             }
         }
     }
@@ -951,12 +1023,14 @@ fn parse_fn(ctx: i64) -> i64 {
     let ma = get64(ctx, 176);
     let mab = get64(ctx, 184);
     let mln = get64(ctx, 192);
+    let msl = get64(ctx, 344);
     put64(ctx, 64, 0);
     put64(ctx, 72, alloc(4096));
     put64(ctx, 200, alloc(4096));
     put64(ctx, 176, 1024);
     put64(ctx, 184, alloc(4096));
     put64(ctx, 192, alloc(4096));
+    put64(ctx, 344, alloc(4096));
 
     advance(ctx);
     advance(ctx);
@@ -996,6 +1070,7 @@ fn parse_fn(ctx: i64) -> i64 {
     put64(ctx, 176, ma);
     put64(ctx, 184, mab);
     put64(ctx, 192, mln);
+    put64(ctx, 344, msl);
     return 0;
 }
 
@@ -1062,11 +1137,13 @@ fn parse_stmt(ctx: i64) -> i64 {
         } else {
             put64(ctx, 280, 0 - 1);
             parse_expr(ctx, 1);
+            let sl = get64(ctx, 336);
             expect(ctx, 8);
             let slot = newvar(ctx, name);
             put32(get64(ctx, 272), slot * 4, get64(ctx, 280) + 1);
             put64(ctx, 280, 0 - 1);
             emit32(ctx, ins_strx(0, 31, var_off(slot)));
+            set_strlen(ctx, slot, sl);
         }
         return 0;
     }
@@ -1092,10 +1169,12 @@ fn parse_stmt(ctx: i64) -> i64 {
             advance(ctx);
             advance(ctx);
             parse_expr(ctx, 1);
+            let sl = get64(ctx, 336);
             expect(ctx, 8);
             let slot = findvar(ctx, name);
             if (slot == 0 - 1) { die_at(ctx, i, "unknown variable"); }
             emit32(ctx, ins_strx(0, 31, var_off(slot)));
+            set_strlen(ctx, slot, sl);
             return 0;
         }
         if (tok(ctx, i + 1, 0) == 23) {
@@ -1135,9 +1214,11 @@ fn parse_stmt(ctx: i64) -> i64 {
             emit_print_str(ctx, off, slen);
         } else {
             parse_expr(ctx, 1);
+            let sl = get64(ctx, 336);
             expect(ctx, 5);
             expect(ctx, 8);
-            emit_print(ctx);
+            if (sl != 0) { emit_print_str_ptr(ctx, sl); }
+            else { emit_print(ctx); }
         }
         return 0;
     }
@@ -1368,6 +1449,8 @@ fn main() -> i64 {
     put64(ctx, 264, alloc(65536));
     put64(ctx, 272, alloc(4096));
     put64(ctx, 280, 0 - 1);
+    put64(ctx, 344, alloc(4096));
+    put64(ctx, 336, 0);
     put64(ctx, 220, new_label(ctx));
     put64(ctx, 316, new_label(ctx));
     put64(ctx, 324, new_label(ctx));

@@ -1,9 +1,9 @@
-# Zvux v1.7.0 — من assembly نقي إلى مترجم يترجم نفسه (x86-64، AArch64، WASM، PE، Mach-O) #
+# Zvux v1.8.0 — من assembly نقي إلى مترجم يترجم نفسه (x86-64، AArch64، WASM، PE، Mach-O) #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
 > الأقسام القديمة هنا بتوصف حالة كل مرحلة وقت ما اتكتبت. **الحالة الحالية**
-> في آخر قسم (M27–M33) وفي `ROADMAP_AR.md` و`CHANGELOG_AR.md`.
+> في آخر قسم (M27–M34) وفي `ROADMAP_AR.md` و`CHANGELOG_AR.md`.
 
 هذا المستودع يحتوي على **Stage-0 bootstrap compiler** مكتمل لـ M1–M6، ومعاه مترجم ثانٍ مكتوب بـ Zvux نفسه (`bootstrap/compiler.zx`) بيحقق الـ self-hosting.
 مكتوب بلغة تجميع x86-64 فقط، ويُجمَّع مباشرة إلى ملف ELF64 التنفيذي `build/zvux0`
@@ -36,6 +36,8 @@
 > فوضى أوسع. M32: unary minus على كل الأهداف → `passed=89 failed=0`، tag `v1.6.0`.
 > M33: `alloc`/`alloc_zero` على ARM64/Mach-O وتوحيد newline في `print` للنصوص →
 > `passed=92 failed=0`، tag `v1.7.0`.
+> M34: متغيرات النصوص وفهرستها و`&&`/`||` بـ short-circuit على ARM64/WASM/Mach-O
+> وإصلاح `for` في المترجم الذاتي → `passed=102 failed=0`، tag `v1.8.0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -2084,8 +2086,8 @@ make test && make test-a64 && make test-wasm && make test-macos
   المصفوفة لـ15,000 (`alloc(240000)`) وإلا كان هيحصل تجاوز صامت. نقطة الثبات
   `zvux2 == zvux3` اتأكدت بعد التعديل.
 - **فحص فوضى حتمي:** `tests/fuzz.sh` (Bash فقط، بالـ seed `20261130`) بيولّد
-  40 برنامج عشوائي ويقارن المترجمين: مفيش crash/hang، نفس قرار القبول، نفس
-  نص الخطأ ومكانه، ونفس مخرجات البرنامج الناتج. شغّال في الـ CI بـ60 حالة.
+  برامج عشوائية ويقارن المترجمين: مفيش crash/hang، نفس قرار القبول، نفس
+  نص الخطأ ومكانه، ونفس مخرجات البرنامج الناتج. شغّال في الـ CI بـ80 حالة.
 
 ```bash
 make test && make fuzz
@@ -2097,7 +2099,7 @@ make test && make fuzz
 
 ---
 
-## 54) Milestones 27–29 + 32: الحالة الحالية (v1.6.0)
+## 54) Milestones 27–29 + 32–34: الحالة الحالية (v1.8.0)
 
 - **M27 — خطأ واحد، خمسة مترجمين:** `error at line L:C <msg>` بقى هو الشكل في
   Stage-0 والمترجم الذاتي وARM64 وWASM وMach-O. `tests/m27_diag.zx` بيطابق
@@ -2117,10 +2119,18 @@ make test && make fuzz
   الخمسة أهداف.
 - **تحقّق WASM فعلي:** مضيف WebAssembly محلي (Node للاختبار بس، مش تبعية) شغّل
   كل اختبارات WASM؛ المخرجات مطابقة لـ x86.
-- الإجمالي النهائي: `make clean && make && make test` → `passed=89 failed=0`؛
+- **M33 — arena وتوحيد النصوص:** `alloc`/`alloc_zero` بقوا على ARM64/Mach-O زي
+  x86 وWASM، و`print("نص")` بقى ينهي بسطر جديد على كل الأهداف.
+- **M34 — تكافؤ النصوص والمنطق:** `let s = "ab"` و`s = "LONG"` و`s[1]` و`len(s)`
+  بقوا شغالين على ARM64/WASM/Mach-O زي x86 والمترجم الذاتي. و`&&`/`||` بقوا
+  بيعملوا short-circuit حقيقي، فالاستدعاء في الجهة اليمنى ما بيحصلش لو مفيش داعي.
+  كمان اتصلّح `for` في المترجم الذاتي كان بيلف للأبد؛ والفاحص `check_macho.sh`
+  بقى بيفهم البرامج اللي فيها دوال.
+- الإجمالي النهائي: `make clean && make && make test` → `passed=102 failed=0`؛
   `make test-a64 && make test-wasm && make test-macos` كلهم ناجحين؛
   `readelf -d build/zvux2` → `There is no dynamic section in this file.`
-  ونقطة الثبات `zvux2 == zvux3` سليمة.
+  ونقطة الثبات `zvux2 == zvux3` سليمة. خمسة seeds للفوضى × 80 حالة = 400 حالة
+  كلها نجحت.
 
 ```bash
 make clean && make && make test

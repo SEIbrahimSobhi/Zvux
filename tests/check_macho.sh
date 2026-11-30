@@ -44,9 +44,12 @@ size=$(stat -c %s "$f")
 entry=$(u32 184)
 [ "$entry" -ge 512 ] && [ "$entry" -lt "$size" ] || fail "bad entry offset $entry"
 
-# First emitted instruction is a branch over the function bodies.
-b0=$(byte "$f" 512); b3=$(byte "$f" 515)
-[ "$b0" -eq 2 ] && [ "$b3" -eq "$((0x14))" ] || fail "missing entry branch"
+# First emitted instruction is a branch over the function bodies. Its
+# immediate grows with the number of function bodies, so check the opcode and
+# require a forward offset instead of assuming a fixed displacement.
+entry_word=$(u32 512)
+[ $(( entry_word & 0xFC000000 )) -eq "$((0x14000000))" ] || fail "missing entry branch"
+[ $(( entry_word & 0x03FFFFFF )) -ge 2 ] || fail "entry branch is not forward"
 
 # The bump allocator lives in a zero-filled tail of __DATA.
 data_vmsize=$(u64 136)

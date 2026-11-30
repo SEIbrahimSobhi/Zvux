@@ -58,12 +58,22 @@ build/m33_alloc.macho: build/zvux-macho tests/m33_alloc.zx
 	$(RUN) ./build/zvux-macho tests/m33_alloc.zx -o build/m33_alloc.macho
 	bash tests/check_macho.sh build/m33_alloc.macho
 
-test-macos: build/m19_macho.macho build/m24_struct.macho build/m28_ptr_arm.macho build/m32_unary_minus.macho build/m33_alloc.macho
+build/m34_str_var.macho: build/zvux-macho tests/m34_str_var.zx
+	$(RUN) ./build/zvux-macho tests/m34_str_var.zx -o build/m34_str_var.macho
+	bash tests/check_macho.sh build/m34_str_var.macho
+
+build/m34_shortcircuit_fn.macho: build/zvux-macho tests/m34_shortcircuit_fn.zx
+	$(RUN) ./build/zvux-macho tests/m34_shortcircuit_fn.zx -o build/m34_shortcircuit_fn.macho
+	bash tests/check_macho.sh build/m34_shortcircuit_fn.macho
+
+test-macos: build/m19_macho.macho build/m24_struct.macho build/m28_ptr_arm.macho build/m32_unary_minus.macho build/m33_alloc.macho build/m34_str_var.macho build/m34_shortcircuit_fn.macho
 	bash tests/check_macho.sh build/m19_macho.macho
 	bash tests/check_macho.sh build/m24_struct.macho
 	bash tests/check_macho.sh build/m28_ptr_arm.macho
 	bash tests/check_macho.sh build/m32_unary_minus.macho
 	bash tests/check_macho.sh build/m33_alloc.macho
+	bash tests/check_macho.sh build/m34_str_var.macho
+	bash tests/check_macho.sh build/m34_shortcircuit_fn.macho
 
 build/m11_arm64.a64: build/zvux-arm64 tests/m11_arm64.zx
 	$(RUN) ./build/zvux-arm64 tests/m11_arm64.zx -o build/m11_arm64.a64
@@ -101,13 +111,23 @@ build/m33_alloc.a64: build/zvux-arm64 tests/m33_alloc.zx
 	$(RUN) ./build/zvux-arm64 tests/m33_alloc.zx -o build/m33_alloc.a64
 	chmod +x build/m33_alloc.a64
 
-test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64 build/m16_arm64_fn.a64 build/m17_bounds.a64 build/m28_ptr_arm.a64 build/m32_unary_minus.a64 build/m33_alloc.a64
+build/m34_str_var.a64: build/zvux-arm64 tests/m34_str_var.zx
+	$(RUN) ./build/zvux-arm64 tests/m34_str_var.zx -o build/m34_str_var.a64
+	chmod +x build/m34_str_var.a64
+
+build/m34_shortcircuit_fn.a64: build/zvux-arm64 tests/m34_shortcircuit_fn.zx
+	$(RUN) ./build/zvux-arm64 tests/m34_shortcircuit_fn.zx -o build/m34_shortcircuit_fn.a64
+	chmod +x build/m34_shortcircuit_fn.a64
+
+test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64 build/m16_arm64_fn.a64 build/m17_bounds.a64 build/m28_ptr_arm.a64 build/m32_unary_minus.a64 build/m33_alloc.a64 build/m34_str_var.a64 build/m34_shortcircuit_fn.a64
 	qemu-aarch64-static build/m11_arm64.a64
 	qemu-aarch64-static build/m12_arm64_data.a64
 	qemu-aarch64-static build/m16_arm64_fn.a64
 	qemu-aarch64-static build/m28_ptr_arm.a64
 	qemu-aarch64-static build/m32_unary_minus.a64
 	qemu-aarch64-static build/m33_alloc.a64
+	qemu-aarch64-static build/m34_str_var.a64
+	qemu-aarch64-static build/m34_shortcircuit_fn.a64
 
 build/zvux-wasm: bootstrap/wasm.zx build/zvux0
 	mkdir -p build
@@ -141,7 +161,13 @@ build/m28_ptr_wasm.wasm: build/zvux-wasm tests/m28_ptr_wasm.zx
 build/m32_unary_minus.wasm: build/zvux-wasm tests/m32_unary_minus.zx
 	$(RUN) ./build/zvux-wasm tests/m32_unary_minus.zx -o build/m32_unary_minus.wasm
 
-test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm build/m18_for.wasm build/m20_bitwise.wasm build/m24_struct.wasm build/m28_ptr_wasm.wasm build/m32_unary_minus.wasm
+build/m34_str_var.wasm: build/zvux-wasm tests/m34_str_var.zx
+	$(RUN) ./build/zvux-wasm tests/m34_str_var.zx -o build/m34_str_var.wasm
+
+build/m34_shortcircuit_fn.wasm: build/zvux-wasm tests/m34_shortcircuit_fn.zx
+	$(RUN) ./build/zvux-wasm tests/m34_shortcircuit_fn.zx -o build/m34_shortcircuit_fn.wasm
+
+test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm build/m18_for.wasm build/m20_bitwise.wasm build/m24_struct.wasm build/m28_ptr_wasm.wasm build/m32_unary_minus.wasm build/m34_str_var.wasm build/m34_shortcircuit_fn.wasm
 	bash tests/check_wasm.sh build/m13_wasm.wasm
 	bash tests/check_wasm.sh build/m14_wasm_data.wasm
 	bash tests/check_wasm.sh build/m15_wasm_fn.wasm
@@ -151,6 +177,8 @@ test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm b
 	bash tests/check_wasm.sh build/m24_struct.wasm
 	bash tests/check_wasm.sh build/m28_ptr_wasm.wasm
 	bash tests/check_wasm.sh build/m32_unary_minus.wasm
+	bash tests/check_wasm.sh build/m34_str_var.wasm
+	bash tests/check_wasm.sh build/m34_shortcircuit_fn.wasm
 
 # M26: deterministic differential fuzz (stage0 vs self-host). Requires zvux2,
 # which `make test` builds through the self-host fixed-point check.

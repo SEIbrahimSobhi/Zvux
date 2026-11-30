@@ -1118,22 +1118,33 @@ fn parse_stmt(ctx: i64) -> i64 {
         let start = get32(ctx, 12);
         parse_expr(ctx, 1);
         expect(ctx, 8);
+        // Test the condition and leave the loop when it is false. Without
+        // this test the emitted zeros of the patch are executed as code.
+        emit8(ctx, 133); emit8(ctx, 192);
+        emit8(ctx, 15); emit8(ctx, 132);
         let step_pos = get32(ctx, 4);
         let p_end = new_patch(ctx, 0);
-        let j = step_pos;
-        while (tok(ctx, j, 0) != 5) {
-            j = j + 1;
+        let close = step_pos;
+        while (tok(ctx, close, 0) != 5) {
+            close = close + 1;
         }
-        j = j + 1;
+        let j = close + 1;
         while (tok(ctx, j, 0) != 6) {
             j = j + 1;
         }
-        let after_pos = j + 1;
+        // parse_block() expects the '{' itself, so resume at j, not j+1.
+        let after_pos = j;
         put32(ctx, 4, after_pos);
         parse_block(ctx);
         let real_after = get32(ctx, 4);
+        // The step statement is followed by ')', but parse_stmt() wants a
+        // semicolon. Borrow the ')' token briefly, then put it back.
+        let tp = get32(ctx, 8);
+        let close_kind = get32(tp, close * 16);
+        put32(tp, close * 16, 8);
         put32(ctx, 4, step_pos);
         parse_stmt(ctx);
+        put32(tp, close * 16, close_kind);
         put32(ctx, 4, real_after);
         emit8(ctx, 233);
         let pj = new_patch(ctx, 0);

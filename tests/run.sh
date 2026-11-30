@@ -95,6 +95,8 @@ expect_ok m1_ops        $'1\n-5'  2
 expect_ok m1_precedence $'13\n20\n11' 0
 expect_ok m1_negative   $'-42\n-1' 0
 expect_ok m32_unary_minus $'-42\n-5\n5\n3\n-5\n-6\n7' 0
+expect_ok m34_str_var $'ab\nLONG\n79' 0
+expect_ok m34_shortcircuit_fn $'0\n1\n99\n1\n99\n1\n0\n0' 0
 expect_ok m1_div        $'14\n2'  0
 expect_error m1_error_unknown 'unknown variable'
 
@@ -281,6 +283,8 @@ expect_ok_selfhost m7_shortcircuit $'0\n1\n99\n1\n99\n1\n0\n1' 0
 expect_ok m27_string_var $'abc\nXY\nLONGER\nLONGER' 0
 expect_ok_selfhost m27_string_var $'abc\nXY\nLONGER\nLONGER' 0
 expect_ok_selfhost m32_unary_minus $'-42\n-5\n5\n3\n-5\n-6\n7' 0
+expect_ok_selfhost m34_self_for $'6' 0
+expect_ok_selfhost m34_shortcircuit_fn $'0\n1\n99\n1\n99\n1\n0\n0' 0
 
 expect_aarch64() {
     local name="$1" expected="$2"
@@ -331,6 +335,8 @@ expect_aarch64 m24_struct $'10\n20\n33\n20\n53\n33\n22\n56'
 expect_aarch64 m28_ptr_arm $'41\n7\n1'
 expect_ok m33_alloc $'42\n7' 0
 expect_aarch64 m33_alloc $'42\n7'
+expect_aarch64 m34_str_var $'ab\nLONG\n79'
+expect_aarch64 m34_shortcircuit_fn $'0\n1\n99\n1\n99\n1\n0\n0'
 
 expect_wasm() {
     local log="build/m13_wasm.log" bin="build/m13_wasm.wasm"
@@ -466,6 +472,38 @@ expect_wasm() {
         cat "$log"
         fail=$((fail+1))
     fi
+
+    local bin9="build/m34_str_var.wasm"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-wasm tests/m34_str_var.zx -o "$bin9" >>"$log" 2>&1; then
+        echo "FAIL m34_str_var: cannot compile test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_wasm.sh "$bin9" >>"$log" 2>&1; then
+        echo "PASS m34_str_var (string variables + indexing, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m34_str_var: bad module structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
+
+    local bin10="build/m34_shortcircuit_fn.wasm"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-wasm tests/m34_shortcircuit_fn.zx -o "$bin10" >>"$log" 2>&1; then
+        echo "FAIL m34_shortcircuit_fn: cannot compile test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_wasm.sh "$bin10" >>"$log" 2>&1; then
+        echo "PASS m34_shortcircuit_fn (&&/|| with calls, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m34_shortcircuit_fn: bad module structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
 }
 
 expect_wasm
@@ -537,6 +575,38 @@ check_macho() {
         pass=$((pass+1))
     else
         echo "FAIL m33_alloc: bad Mach-O structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
+
+    local bin5="build/m34_str_var.macho"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-macho tests/m34_str_var.zx -o "$bin5" >>"$log" 2>&1; then
+        echo "FAIL m34_str_var: cannot compile Mach-O test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_macho.sh "$bin5" >>"$log" 2>&1; then
+        echo "PASS m34_str_var (Mach-O 64 ARM64, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m34_str_var: bad Mach-O structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
+
+    local bin6="build/m34_shortcircuit_fn.macho"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-macho tests/m34_shortcircuit_fn.zx -o "$bin6" >>"$log" 2>&1; then
+        echo "FAIL m34_shortcircuit_fn: cannot compile Mach-O test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_macho.sh "$bin6" >>"$log" 2>&1; then
+        echo "PASS m34_shortcircuit_fn (Mach-O 64 ARM64, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m34_shortcircuit_fn: bad Mach-O structure"
         cat "$log"
         fail=$((fail+1))
     fi

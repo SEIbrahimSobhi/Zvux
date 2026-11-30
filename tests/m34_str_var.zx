@@ -1,0 +1,7 @@
+// M34: string variables, reassignment and byte indexing on every backend.
+let s = "ab"
+print(s)
+s = "LONG"
+print(s)
+print(s[1])
+exit(0)

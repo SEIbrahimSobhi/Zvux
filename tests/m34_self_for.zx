@@ -1,0 +1,7 @@
+// M34: for loops in the self-hosted compiler (init/condition/step).
+let s = 0
+for (let i = 0; i < 4; i = i + 1) {
+    s = s + i
+}
+print(s)
+exit(0)

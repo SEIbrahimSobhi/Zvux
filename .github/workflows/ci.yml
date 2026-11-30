@@ -24,7 +24,7 @@ jobs:
         run: |
           make build/m5_pe.exe
           bash tests/check_pe.sh build/m5_pe.exe
-      - name: Differential fuzz (M29: 15 expression forms, 5 backends agree on diagnostics)
+      - name: Differential fuzz (M29/M34: 15 expression forms, 5 backends agree on diagnostics)
         run: make fuzz FUZZ_N=80 FUZZ_SEED=20261130
       - name: Static linking check
         run: |
@@ -39,6 +39,8 @@ jobs:
             build/m24_struct.macho
             build/m28_ptr_arm.macho
             build/m32_unary_minus.macho
+            build/m34_str_var.macho
+            build/m34_shortcircuit_fn.macho
             build/m5_pe.exe
 
   macos:
@@ -61,6 +63,10 @@ jobs:
           codesign --verify --verbose build/m28_ptr_arm.macho
           codesign --force --sign - build/m32_unary_minus.macho
           codesign --verify --verbose build/m32_unary_minus.macho
+          codesign --force --sign - build/m34_str_var.macho
+          codesign --verify --verbose build/m34_str_var.macho
+          codesign --force --sign - build/m34_shortcircuit_fn.macho
+          codesign --verify --verbose build/m34_shortcircuit_fn.macho
 
   windows:
     name: Windows — PE32+ header check (structural only, no runtime claim)
