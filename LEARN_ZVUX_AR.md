@@ -708,12 +708,17 @@ print(max(&a, len(a)));  // 9
 | المطلوب | الكود |
 |---|---|
 | متغير | `let x = 1;` |
-| ثابت | `const C = 10;` |
+| ثابت (compile-time) | `const C = 10;` |
 | نص | `let s = "hi";` |
-| طول نص/مصفوفة | `len(s)` |
+| طول نص/مصفوفة/slice | `len(s)` |
 | بايت من نص | `s[1]` |
 | مصفوفة | `let a = [1, 2];` |
 | تعديل عنصر | `a[0] = 9;` |
+| slice (جزء من مصفوفة) | `let sl = a[0:2]` |
+| hex / binary | `0x2A` / `0b1010` |
+| Result | `let r: Result[i64, i64] = Ok(7)` |
+| فحص/قراءة Result | `is_ok(r)` / `unwrap(r)` |
+| match على Result | `match (r) { Ok(x) => { } Err(e) => { } }` |
 | struct | `struct P { x: i64 }` |
 | literal struct | `let p = P { x: 1 };` |
 | حقل | `p.x` |
@@ -734,7 +739,7 @@ print(max(&a, len(a)));  // 9
 
 1. شغّل كل الأمثلة على x86، وبعدين على AArch64 تحت qemu.
 2. جرّب تعديل مثال الـ `Score` عشان يطبع النص مع القيمة.
-3. اقرأ `M35_SELFHOST_AR.md` عشان تفهم إزاي المترجم الذاتي اتوسّع.
+3. اقرأ `M36_SELFHOST_AR.md` عشان تفهم إزاي المترجم الذاتي بقى يولّد كل الميزات، وبعدين `M35_SELFHOST_AR.md` للمرحلة اللي قبلها.
 4. اقرأ `ZVUX_HANDBOOK_AR.md` للشرح المعماري التفصيلي.
 5. لو حابب تساهم، ابدأ باختبار جديد في `tests/` واربطه في `tests/run.sh`.
 

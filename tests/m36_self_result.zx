@@ -1,0 +1,11 @@
+// M36: Result[T,E] constructors and helpers in the self-hosted compiler.
+let r: Result[i64, i64] = Ok(42)
+print(is_ok(r))
+print(is_err(r))
+print(unwrap(r))
+let e = Err(7)
+print(is_ok(e))
+print(is_err(e))
+print(unwrap_err(e))
+print(is_ok(Ok(9)))
+exit(0)

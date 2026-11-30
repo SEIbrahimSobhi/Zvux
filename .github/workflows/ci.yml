@@ -24,7 +24,7 @@ jobs:
         run: |
           make build/m5_pe.exe
           bash tests/check_pe.sh build/m5_pe.exe
-      - name: Differential fuzz (M29/M35: 15 expression forms, 5 backends agree on diagnostics)
+      - name: Differential fuzz (M29/M36: 15 expression forms, 5 backends agree on diagnostics)
         run: make fuzz FUZZ_N=80 FUZZ_SEED=20261130
       - name: Static linking check
         run: |

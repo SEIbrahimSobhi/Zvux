@@ -17,18 +17,18 @@ Zvux لغة `.zx` بسيطة وسريعة. الهدف: **مفيش أي تبعي�
 
 ---
 
-## 2) الوضع الحالي (بعد M35 — الإصدار v1.9.0)
+## 2) الوضع الحالي (بعد M36 — الإصدار v1.10.0)
 
 | الأداة | بتعمل إيه | حالة التحقق |
 |---|---|---|
 | `bootstrap/stage0.asm` | مترجم x86-64 نقي مكتوب بـ NASM | كل اختبارات x86 شغالة، نقطة ثبات self-host |
-| `bootstrap/compiler.zx` | المترجم الذاتي (`zvux1 → zvux2 → zvux3`) | `zvux2 == zvux3` ✅ / بقى يولّد مصفوفات وstructs ومؤشرات و`alloc_zero` في M35 |
+| `bootstrap/compiler.zx` | المترجم الذاتي (`zvux1 → zvux2 → zvux3`) | `zvux2 == zvux3` ✅ / بقى يولّد كل ميزات stage0: مصفوفات وslices وstructs ومؤشرات و`alloc_zero` و`Result`/`match` و`const` وhex/binary |
 | `bootstrap/arm64.zx` | مولّد ELF64 AArch64 | دوال، نصوص ومتغيراتها، `&&`/`||`، مصفوفات، `for`، bitwise — شغّال تحت qemu ✅ |
 | `bootstrap/wasm.zx` | مولّد wasm32 + WASI | دوال، نصوص ومتغيراتها، `&&`/`||`، مصفوفات، `for`، bitwise — شغّال على Node WASI ✅ |
 | `bootstrap/macho.zx` | مولّد Mach-O 64 ARM64 | هيكل بس ✅ / تشغيل على Mac لسه مش متأكد ❓ |
 | `bootstrap/stage0.asm` PE path | PE32+ لـ Windows | هيكل بس ✅ / تشغيل على Windows لسه مش متأكد ❓ |
 | `tools/zxbundle.sh` | توسيع `import` وقت البناء | شغّال — `import` مش كلمة في المترجم |
-| `tests/` | 83 ملف اختبار | `passed=107 failed=0` (107 فحص) |
+| `tests/` | 88 ملف اختبار | `passed=117 failed=0` (117 فحص) |
 | `examples/` | 5 أمثلة عربية | اتنفّذوا على x86 وARM وWASM |
 
 **الميزات الموجودة على كل الأهداف القابلة للتشغيل:** حسابات، مقارنات،
@@ -37,11 +37,12 @@ Zvux لغة `.zx` بسيطة وسريعة. الهدف: **مفيش أي تبعي�
 فعلي، مصفوفات و`len()`، فحص حدود وقت التشغيل، `& | ^ << >>`، unary `-`، ومؤشرات
 `&x` / `*p` / `*p = v` / `null` / `alloc` / `alloc_zero`.
 
-**حدود مقصودة دلوقتي:** المترجم الذاتي `compiler.zx` بقى يولّد المصفوفات
-وال structs والمؤشرات و`alloc_zero` في البرامج اللي بيترجمها، بس كود المترجم
-نفسه لسه مكتوب بالـ subset القديم (scalar بس) عشان نقطة الثبات تفضل سليمة.
-اللي لسه ناقص في المخرجات: slices و`Result`/`match` و`const` وhex/binary
-داخل `zvux2`.
+**حدود مقصودة دلوقتي:** المترجم الذاتي `compiler.zx` بقى يولّد كل ميزات
+stage0 في البرامج اللي بيترجمها: مصفوفات وslices وstructs ومؤشرات و`alloc_zero`
+و`Result`/`match` و`const` وhex/binary. بس كود المترجم نفسه لسه مكتوب بالـ
+subset القديم (scalar بس) عشان نقطة الثبات تفضل سليمة. اللي لسه ناقص:
+تشغيل حقيقي على Windows/macOS (الهياكل بس متحقّق منها)، ودعم الميزات دي
+على الخلفيات التانية (ARM64/WASM/Mach-O) غير مطلوب في M36.
 
 ---
 

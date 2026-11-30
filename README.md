@@ -1,4 +1,4 @@
-# Zvux v1.9.0 — من assembly نقي إلى مترجم يترجم نفسه (x86-64، AArch64، WASM، PE، Mach-O) #
+# Zvux v1.10.0 — من assembly نقي إلى مترجم يترجم نفسه بكامل ميزاته (x86-64، AArch64، WASM، PE، Mach-O) #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
@@ -40,8 +40,11 @@
 > وإصلاح `for` في المترجم الذاتي → `passed=102 failed=0`، tag `v1.8.0`.
 > M35: المترجم الذاتي بقى يولّد المصفوفات والstructs والمؤشرات و`alloc_zero`
 > وفحص الحدود → `passed=107 failed=0`، tag `v1.9.0`.
+> M36: المترجم الذاتي بقى يولّد كل ميزات stage0 — slices و`Result`/`match`
+> و`const` وhex/binary → `passed=117 failed=0`، tag `v1.10.0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 > **كورس تعلّم اللغة:** افتح `LEARN_ZVUX_AR.md` — 18 درسًا بالعربي مع أمثلة وتمارين وحلول.
+> **تقرير M36 التقني:** افتح `M36_SELFHOST_AR.md` — Descriptor الـ slice وخانات `Result` وجدول الثوابت ونتائج التحقق.
 > **تقرير M35 التقني:** افتح `M35_SELFHOST_AR.md` — جداول `ctx` وتعليمات x86 ونتائج التحقق.
 
 ---
@@ -2164,3 +2167,31 @@ make fuzz FUZZ_N=80 FUZZ_SEED=20261130
   وتشغيل WASM فعلي بمضيف خارج الريبو — كلها نجحت.
 
 التفاصيل كلها في `M35_SELFHOST_AR.md`، والكورس في `LEARN_ZVUX_AR.md`.
+
+---
+
+## 56) Milestone 36: تكافؤ self-host كامل — slices وResult/match وconst وhex/binary (v1.10.0)
+
+- **المشكلة اللي اتقفلت**: بعد M35 كان `zvux2` لسه بيرفض أربع ميزات موجودة
+  في `zvux0`: الـ slices (`a[lo:hi]`)، و`Result`/`match`، و`const`،
+  وliterals الـ hex والـ binary. يعني المترجم الذاتي كان "ناقص" عن اللغة
+  اللي كتب نفسه بيها.
+- **اللي اتضاف في `bootstrap/compiler.zx`**:
+  - **slices**: descriptor من أربع خانات `[data][len][lo][hi]`، و`len(s)`،
+    و`s[i]`، و`s[i]=v` بفحص حدود من الطول المخزّن (مش من ثابت وقت الترجمة).
+  - **Result/match**: `Ok(x)` و`Err(e)` كخانتين `[tag][payload]`،
+    و`is_ok/is_err/unwrap/unwrap_err`، و`match` بفرعي `Ok`/`Err` وdeep copy
+    للـ payload، مع توكين جديد `=>` (رمز 36).
+  - **const**: جدول 512 ثابت في `ctx` ومقيّم compile-time بيدعم
+    `+ - * / %` والأقواس والثوابت السابقة، وتشخيص `division by zero in const expression`.
+  - **hex/binary**: `0x`/`0X` و`0b`/`0B` في lexer المترجم الذاتي،
+    بنفس رسالة الخطأ بتاعة stage0.
+  - **فاصلة منقوطة اختيارية** عبر `expect_semi()` عشان يتطابق مع stage0.
+- **القاعدة الذهبية اتصانت**: كل الكود الجديد scalar-only، فـ `zvux2 == zvux3`
+  لسه بايت-ببايت.
+- **وثائق واختبارات**: خمسة ملفات `m36_self_*.zx`، والعدد بقى 88 ملف اختبار
+  و`passed=117 failed=0`. التقرير التفصيلي في `M36_SELFHOST_AR.md`.
+- **تحقق كامل**: cross-target وPE وfixed point وربط ثابت و400 حالة فوضى
+  وبرامج WASM بمضيف خارج الريبو — كلها نجحت.
+
+التفاصيل كلها في `M36_SELFHOST_AR.md`، والكورس في `LEARN_ZVUX_AR.md`.

@@ -1,0 +1,25 @@
+// M36: match on Result with deep-copied payload binding.
+let r: Result[i64, i64] = Ok(5)
+match (r) {
+    Ok(x) => {
+        x = 9
+        print(x)
+    }
+    Err(e) => {
+        print(e)
+    }
+}
+print(unwrap(r))
+
+let e = Err(7)
+match (e) {
+    Ok(x) => {
+        print(x)
+    }
+    Err(y) => {
+        y = 11
+        print(y)
+    }
+}
+print(unwrap_err(e))
+exit(0)

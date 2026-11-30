@@ -1,0 +1,9 @@
+// M36: compile-time constants in the self-hosted compiler.
+const N = 2 + 3 * 4
+const M = (N - 4) / 2
+const K = 17 % 5
+print(N)
+print(M)
+print(K)
+print(N + M + K)
+exit(0)

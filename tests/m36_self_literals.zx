@@ -1,0 +1,8 @@
+// M36: hex and binary literals in the self-hosted compiler.
+print(0x10)
+print(0xff)
+print(0X2A)
+print(0b1010)
+print(0B11111111)
+print(255)
+exit(0)

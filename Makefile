@@ -282,6 +282,11 @@ test-selfhost: build/zvux2
 	check m35_self_struct '10\n20\n33' 0; \
 	check m35_self_ptr '41\n7\n8\n8\n0\n42\n9\n1' 0; \
 	check m35_self_bounds '10\n30\nindex out of bounds' 3; \
+	check m36_self_literals '16\n255\n42\n10\n255\n255' 0; \
+	check m36_self_const '14\n5\n2\n21' 0; \
+	check m36_self_slice '2\n20\n30\n99\n99' 0; \
+	check m36_self_result '1\n0\n42\n0\n1\n7\n1' 0; \
+	check m36_self_match '9\n5\n11\n7' 0; \
 	check m34_str_var 'ab\nLONG\n79' 0
 
 clean:

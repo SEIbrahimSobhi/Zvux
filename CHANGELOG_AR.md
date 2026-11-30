@@ -3,6 +3,29 @@
 كل الكلام هنا بالعربي المصري. الأرقام بين القوسين هي عدد الاختبارات الناجحة
 في `make test` في الوقت ده.
 
+## v1.10.0 — M36: تكافؤ self-host لكل الميزات (slices وResult/match وconst وhex/binary) (117/117)
+
+- **M36 — slices في المترجم الذاتي**: `zvux2` بقى يولّد `a[lo:hi]` كـ descriptor
+  من أربع خانات `[data][len][lo][hi]` على الـ stack، ويدعم `len(s)` و`s[i]`
+  و`s[i]=v` بفحص حدود وقت التشغيل من الطول المخزّن في الـ descriptor.
+- **M36 — Result وmatch**: `Ok`/`Err` بيتولّدوا كخانتين `[tag][payload]`،
+  و`is_ok`/`is_err`/`unwrap`/`unwrap_err` شغالين، و`match (r) { Ok(x)=>{...}
+  Err(e)=>{...} }` بيعمل deep copy للـ payload في كل فرع (زي stage0 بالظبط).
+  توكين جديد `=>` (رمز 36) اضافته للـ lexer.
+- **M36 — const**: جدول ثوابت 512 سجل في `ctx`، ومقيّم compile-time بيدعم
+  `+ - * / %` والأقواس والثوابت السابقة؛ قسمة على صفر بتدي رسالة واضحة.
+- **M36 — hex/binary literals**: `0x10` و`0X2A` و`0b1010` و`0B11111111`
+  اتنفّذوا في lexer المترجم الذاتي بنفس تشخيص stage0 للأرقام الغلط.
+- **فاصلة منقوطة اختيارية**: `expect_semi()` بقت تستخدم في كل statements،
+  فـ `if (x) { ... }` من غير `;` بقى شغال في self-host زي stage0.
+- **ثبات الـ bootstrap**: كل الكود الجديد مكتوب بالـ subset القديم (scalar بس)،
+  فـ `zvux2 == zvux3` لسه بايت-ببايت.
+- **اختبارات جديدة**: خمسة ملفات `m36_self_*.zx`، و`make test` بيدي
+  `passed=117 failed=0`، و`make test-selfhost` بيدي 10/10 PASS.
+- **تحقّقات**: fixed point وربط ثابت سليمين؛ 400 حالة فوضى (5 seeds × 80)
+  نجحوا؛ cross-target (AArch64/WASM/Mach-O/PE) وبرامج WASM بمضيف Node
+  مطابقة لـ x86.
+
 ## v1.9.0 — M35: المترجم الذاتي بيولّد مصفوفات وstructs ومؤشرات وalloc_zero (107/107)
 
 - **M35 — تكافؤ المترجم الذاتي**: `bootstrap/compiler.zx` نفسه بقى قادر يولّد

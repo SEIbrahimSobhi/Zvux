@@ -182,6 +182,12 @@ expect_ok m7_manylocals $'0\n39' 0
 expect_error m7_error_locals 'too many variables (limit: 64)'
 expect_error m7_error_funcs 'too many functions (limit: 112)'
 
+expect_ok m36_self_literals $'16\n255\n42\n10\n255\n255' 0
+expect_ok m36_self_const    $'14\n5\n2\n21' 0
+expect_ok m36_self_slice    $'2\n20\n30\n99\n99' 0
+expect_ok m36_self_result   $'1\n0\n42\n0\n1\n7\n1' 0
+expect_ok m36_self_match    $'9\n5\n11\n7' 0
+
 expect_selfhost() {
     local log="build/m6_selfhost.log"
     local out="build/m6_smoke.out"
@@ -290,6 +296,11 @@ expect_ok_selfhost m35_self_array $'4\n10\n40\n99\n179' 0
 expect_ok_selfhost m35_self_struct $'10\n20\n33' 0
 expect_ok_selfhost m35_self_ptr $'41\n7\n8\n8\n0\n42\n9\n1' 0
 expect_ok_selfhost m35_self_bounds $'10\n30\nindex out of bounds' 3
+expect_ok_selfhost m36_self_literals $'16\n255\n42\n10\n255\n255' 0
+expect_ok_selfhost m36_self_const    $'14\n5\n2\n21' 0
+expect_ok_selfhost m36_self_slice    $'2\n20\n30\n99\n99' 0
+expect_ok_selfhost m36_self_result   $'1\n0\n42\n0\n1\n7\n1' 0
+expect_ok_selfhost m36_self_match    $'9\n5\n11\n7' 0
 
 expect_aarch64() {
     local name="$1" expected="$2"
