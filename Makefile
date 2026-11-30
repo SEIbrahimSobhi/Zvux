@@ -11,7 +11,7 @@ endif
 
 N ?= 3
 
-.PHONY: all test test-a64 test-wasm test-macos fuzz bench bundle inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 inspect-m6 clean
+.PHONY: all test test-selfhost test-a64 test-wasm test-macos fuzz bench bundle inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 inspect-m6 clean
 
 all: build/zvux0 build/zvux-arm64 build/zvux-wasm build/zvux-macho build/m21_x86_64bit
 
@@ -264,6 +264,25 @@ inspect-m6: build/zvux3
 	readelf -d build/zvux2
 	cmp -s build/zvux2 build/zvux3 && echo "self-host fixed point: zvux2 == zvux3"
 	bash tests/check_pe.sh build/m5_pe.exe
+
+# M35: focused self-host feature checks (the full suite also runs these via tests/run.sh).
+test-selfhost: build/zvux2
+	@set -e; \
+	check() { \
+	  t="$$1"; exp="$$2"; code="$$3"; \
+	  $(RUN) ./build/zvux2 "tests/$$t.zx" -o "build/$$t.self.bin"; \
+	  set +e; out="$$($(RUN) "./build/$$t.self.bin" 2>&1)"; rc=$$?; set -e; \
+	  want="$$(printf '%b' "$$exp")"; \
+	  if [ "$$out" != "$$want" ] || [ "$$rc" != "$$code" ]; then \
+	    echo "FAIL $$t -> got=$$out rc=$$rc"; exit 1; \
+	  fi; \
+	  echo "PASS $$t (self-host)"; \
+	}; \
+	check m35_self_array '4\n10\n40\n99\n179' 0; \
+	check m35_self_struct '10\n20\n33' 0; \
+	check m35_self_ptr '41\n7\n8\n8\n0\n42\n9\n1' 0; \
+	check m35_self_bounds '10\n30\nindex out of bounds' 3; \
+	check m34_str_var 'ab\nLONG\n79' 0
 
 clean:
 	rm -rf build

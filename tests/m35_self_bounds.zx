@@ -1,0 +1,6 @@
+// M35: runtime bounds checks emitted by the self-hosted compiler.
+let a = [10, 20, 30]
+print(a[0])
+print(a[2])
+print(a[3])
+exit(0)

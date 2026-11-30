@@ -283,8 +283,13 @@ expect_ok_selfhost m7_shortcircuit $'0\n1\n99\n1\n99\n1\n0\n1' 0
 expect_ok m27_string_var $'abc\nXY\nLONGER\nLONGER' 0
 expect_ok_selfhost m27_string_var $'abc\nXY\nLONGER\nLONGER' 0
 expect_ok_selfhost m32_unary_minus $'-42\n-5\n5\n3\n-5\n-6\n7' 0
+expect_ok_selfhost m34_str_var $'ab\nLONG\n79' 0
 expect_ok_selfhost m34_self_for $'6' 0
 expect_ok_selfhost m34_shortcircuit_fn $'0\n1\n99\n1\n99\n1\n0\n0' 0
+expect_ok_selfhost m35_self_array $'4\n10\n40\n99\n179' 0
+expect_ok_selfhost m35_self_struct $'10\n20\n33' 0
+expect_ok_selfhost m35_self_ptr $'41\n7\n8\n8\n0\n42\n9\n1' 0
+expect_ok_selfhost m35_self_bounds $'10\n30\nindex out of bounds' 3
 
 expect_aarch64() {
     local name="$1" expected="$2"

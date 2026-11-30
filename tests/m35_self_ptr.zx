@@ -1,0 +1,22 @@
+// M35: pointers and the arena compiled by the self-hosted compiler itself.
+fn bump(p: i64) -> i64 {
+    *p = *p + 1
+    return *p
+}
+let x = 41
+let p = &x
+print(*p)
+*p = 7
+print(x)
+print(bump(&x))
+print(x)
+let z = alloc_zero(8);
+print(*z)
+*z = 42
+print(*z)
+let r = alloc(8);
+*r = 9
+print(*r)
+let q = null
+if (q == null) { print(1); } else { print(0); }
+exit(0)

@@ -1,0 +1,13 @@
+// M35: arrays compiled by the self-hosted compiler itself.
+let a = [10, 20, 30, 40]
+print(len(a))
+print(a[0])
+print(a[3])
+a[1] = 99
+print(a[1])
+let s = 0
+for (let i = 0; i < len(a); i = i + 1) {
+    s = s + a[i]
+}
+print(s)
+exit(0)

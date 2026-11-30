@@ -1,9 +1,9 @@
-# Zvux v1.8.0 — من assembly نقي إلى مترجم يترجم نفسه (x86-64، AArch64، WASM، PE، Mach-O) #
+# Zvux v1.9.0 — من assembly نقي إلى مترجم يترجم نفسه (x86-64، AArch64، WASM، PE، Mach-O) #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
 > الأقسام القديمة هنا بتوصف حالة كل مرحلة وقت ما اتكتبت. **الحالة الحالية**
-> في آخر قسم (M27–M34) وفي `ROADMAP_AR.md` و`CHANGELOG_AR.md`.
+> في آخر قسم (M27–M35) وفي `ROADMAP_AR.md` و`CHANGELOG_AR.md`.
 
 هذا المستودع يحتوي على **Stage-0 bootstrap compiler** مكتمل لـ M1–M6، ومعاه مترجم ثانٍ مكتوب بـ Zvux نفسه (`bootstrap/compiler.zx`) بيحقق الـ self-hosting.
 مكتوب بلغة تجميع x86-64 فقط، ويُجمَّع مباشرة إلى ملف ELF64 التنفيذي `build/zvux0`
@@ -38,7 +38,11 @@
 > `passed=92 failed=0`، tag `v1.7.0`.
 > M34: متغيرات النصوص وفهرستها و`&&`/`||` بـ short-circuit على ARM64/WASM/Mach-O
 > وإصلاح `for` في المترجم الذاتي → `passed=102 failed=0`، tag `v1.8.0`.
+> M35: المترجم الذاتي بقى يولّد المصفوفات والstructs والمؤشرات و`alloc_zero`
+> وفحص الحدود → `passed=107 failed=0`، tag `v1.9.0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
+> **كورس تعلّم اللغة:** افتح `LEARN_ZVUX_AR.md` — 18 درسًا بالعربي مع أمثلة وتمارين وحلول.
+> **تقرير M35 التقني:** افتح `M35_SELFHOST_AR.md` — جداول `ctx` وتعليمات x86 ونتائج التحقق.
 
 ---
 
@@ -2099,7 +2103,7 @@ make test && make fuzz
 
 ---
 
-## 54) Milestones 27–29 + 32–34: الحالة الحالية (v1.8.0)
+## 54) Milestones 27–29 + 32–34: الحالة السابقة (v1.8.0)
 
 - **M27 — خطأ واحد، خمسة مترجمين:** `error at line L:C <msg>` بقى هو الشكل في
   Stage-0 والمترجم الذاتي وARM64 وWASM وMach-O. `tests/m27_diag.zx` بيطابق
@@ -2137,3 +2141,26 @@ make clean && make && make test
 make test-a64 && make test-wasm && make test-macos
 make fuzz FUZZ_N=80 FUZZ_SEED=20261130
 ```
+
+---
+
+## 55) Milestone 35: المترجم الذاتي يولّد الميزات الكبيرة (v1.9.0)
+
+- **المشكلة اللي اتقفلت**: قبل M35 كان `zvux0` بيولّد مصفوفات وstructs ومؤشرات
+  و`alloc_zero`، بس `zvux2` كان بيرفضهم. يعني كان فيه فرق بين "اللغة" و"المترجم
+  اللي كتب نفسه باللغة".
+- **اللي اتضاف في `bootstrap/compiler.zx`**: جداول `type/aux/base` لكل slot،
+  وجدول structs، وpostfix parser لـ `[i]` و`.field`، وprefix لـ `&` و`*` و`null`،
+  وarray/struct literals، و`len(ident)` وفهرسة نصوص المتغيّرات، و`alloc_zero`،
+  وروتين فحص حدود بيطبع `index out of bounds` وخرج 3.
+- **القاعدة الذهبية اتصانت**: كود المترجم نفسه لسه scalar فقط، فـ fixed point
+  `zvux2 == zvux3` لسه بايت-ببايت. الميزات الجديدة ما استخدمتش جوه `compiler.zx`
+  نفسه؛ دي شغلة مرحلة لاحقة منفصلة.
+- **وثائق واختبارات**: `LEARN_ZVUX_AR.md` كورس اللغة، و`M35_SELFHOST_AR.md`
+  التقرير التقني، وأربعة اختبارات self-host جديدة + `m34_str_var`. العدد بقى
+  83 ملف اختبار و`passed=107 failed=0`، وفيه هدف مركّز `make test-selfhost`
+  لفحص الميزات الجديدة لوحدها.
+- **تحقق كامل**: كل الخلفيات، PE، fixed point، ربط ثابت، 400 حالة فوضى،
+  وتشغيل WASM فعلي بمضيف خارج الريبو — كلها نجحت.
+
+التفاصيل كلها في `M35_SELFHOST_AR.md`، والكورس في `LEARN_ZVUX_AR.md`.

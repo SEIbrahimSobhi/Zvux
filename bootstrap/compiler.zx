@@ -337,6 +337,7 @@ fn lex_one(ctx: i64) -> i64 {
                 if (pk == 5) { semi = 1; }
                 if (pk == 7) { semi = 1; }
                 if (pk == 29) { semi = 1; }
+                if (pk == 112) { semi = 1; }
                 if (semi == 1) {
                     add_token(ctx, 8, 0, 0);
                 }
@@ -439,6 +440,7 @@ fn lex_one(ctx: i64) -> i64 {
         if (h == 775581287) { kind = 109; }
         if (h == 1428699642) { kind = 110; }
         if (h == 3099409264) { kind = 111; }
+        if (h == 500800444) { kind = 112; }
         add_token(ctx, kind, h, 0);
         put32(ctx, 52, i);
         return 0;
@@ -566,6 +568,77 @@ fn find_fn(ctx: i64, name: i64) -> i64 {
     return 0 - 1;
 }
 
+// Struct descriptors: 56 bytes each (name hash, field count, then six
+// 8-byte field records of name hash and byte offset).
+fn register_structs(ctx: i64) -> i64 {
+    let i = 0;
+    let sp = get32(ctx, 152);
+    put32(ctx, 148, 0);
+    while (tok(ctx, i, 0) != 0) {
+        if (tok(ctx, i, 0) == 2) {
+            if (tok(ctx, i, 1) == 1434959258) {
+                let name = tok(ctx, i + 1, 1);
+                let j = i + 2;
+                while (tok(ctx, j, 0) != 6) {
+                    if (tok(ctx, j, 0) == 0) { die(ctx, "invalid struct declaration or too many structs/fields"); }
+                    j = j + 1;
+                }
+                let si = get32(ctx, 148);
+                if (si >= 32) { die(ctx, "invalid struct declaration or too many structs/fields"); }
+                put32(sp, si * 56, name);
+                put32(sp, si * 56 + 4, 0);
+                let fc = 0;
+                let k = j + 1;
+                while (tok(ctx, k, 0) != 7) {
+                    if (tok(ctx, k, 0) == 0) { die(ctx, "invalid struct declaration or too many structs/fields"); }
+                    if (tok(ctx, k, 0) == 2) {
+                        if (tok(ctx, k + 1, 0) == 10) {
+                            if (fc >= 6) { die(ctx, "invalid struct declaration or too many structs/fields"); }
+                            put32(sp, si * 56 + 8 + fc * 8, tok(ctx, k, 1));
+                            put32(sp, si * 56 + 12 + fc * 8, fc * 8);
+                            fc = fc + 1;
+                            k = k + 1;
+                        }
+                    }
+                    k = k + 1;
+                }
+                put32(sp, si * 56 + 4, fc);
+                put32(ctx, 148, si + 1);
+                i = k + 1;
+            } else {
+                i = i + 1;
+            }
+        } else {
+            i = i + 1;
+        }
+    }
+    return 0;
+}
+
+fn find_struct(ctx: i64, name: i64) -> i64 {
+    let i = 0;
+    let n = get32(ctx, 148);
+    let sp = get32(ctx, 152);
+    while (i < n) {
+        if (get32(sp, i * 56) == name) { return i; }
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
+fn find_field(ctx: i64, si: i64, name: i64) -> i64 {
+    let i = 0;
+    let sp = get32(ctx, 152);
+    let n = get32(sp, si * 56 + 4);
+    while (i < n) {
+        if (get32(sp, si * 56 + 8 + i * 8) == name) {
+            return get32(sp, si * 56 + 12 + i * 8);
+        }
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
 fn local(ctx: i64, name: i64, add: i64) -> i64 {
     let n = get32(ctx, 72);
     let lp = get32(ctx, 68);
@@ -580,10 +653,14 @@ fn local(ctx: i64, name: i64, add: i64) -> i64 {
         return 0 - 1;
     }
     let slot = get32(ctx, 64);
+    if (slot >= 64) { die(ctx, "too many variables (limit: 64)"); }
     put32(lp, n * 8, name);
     put32(lp, n * 8 + 4, slot);
     put32(ctx, 72, n + 1);
     put32(ctx, 64, slot + 1);
+    set_type(ctx, slot, 0);
+    set_aux(ctx, slot, 0);
+    set_base(ctx, slot, 0);
     return slot;
 }
 
@@ -598,6 +675,84 @@ fn emit_slot(ctx: i64, slot: i64, store: i64) -> i64 {
     return 0;
 }
 
+// Full-width slot access: pointers and aggregate base addresses need all
+// 64 bits, while ordinary Zvux scalars only use the low 32.
+fn emit_slot64(ctx: i64, slot: i64, store: i64) -> i64 {
+    let d = (slot + 1) * 8;
+    emit8(ctx, 72);
+    if (store == 1) {
+        emit8(ctx, 137); emit8(ctx, 133); emit32(ctx, 0 - d);
+    } else {
+        emit8(ctx, 139); emit8(ctx, 133); emit32(ctx, 0 - d);
+    }
+    return 0;
+}
+
+fn emit_lea(ctx: i64, d: i64) -> i64 {
+    emit8(ctx, 72); emit8(ctx, 141); emit8(ctx, 133); emit32(ctx, d);
+    return 0;
+}
+
+fn emit_load_indirect(ctx: i64) -> i64 {
+    emit8(ctx, 139); emit8(ctx, 0);
+    return 0;
+}
+
+fn emit_store_indirect(ctx: i64) -> i64 {
+    emit8(ctx, 137); emit8(ctx, 16);
+    return 0;
+}
+
+// Reserve consecutive local slots for an inline aggregate. The returned
+// value is the negative rbp displacement of the first slot.
+fn alloc_slots(ctx: i64, n: i64) -> i64 {
+    let sc = get32(ctx, 64);
+    if (sc + n > 64) { die(ctx, "too many variables (limit: 64)"); }
+    put32(ctx, 64, sc + n);
+    return 0 - (sc + n) * 8;
+}
+
+// Per-slot type/auxiliary/base tables. 0=int, 1=str, 2=array,
+// 3=struct, 4=ptr. The string-length table stays at ctx+400 as before.
+fn set_type(ctx: i64, slot: i64, t: i64) -> i64 {
+    if (slot < 64) { put32(ctx, 656 + slot * 4, t); }
+    return 0;
+}
+
+fn get_type(ctx: i64, slot: i64) -> i64 {
+    if (slot < 64) { return get32(ctx, 656 + slot * 4); }
+    return 0;
+}
+
+fn set_aux(ctx: i64, slot: i64, v: i64) -> i64 {
+    if (slot < 64) { put32(ctx, 912 + slot * 4, v); }
+    return 0;
+}
+
+fn get_aux(ctx: i64, slot: i64) -> i64 {
+    if (slot < 64) { return get32(ctx, 912 + slot * 4); }
+    return 0;
+}
+
+fn set_base(ctx: i64, slot: i64, v: i64) -> i64 {
+    if (slot < 64) { put32(ctx, 1168 + slot * 4, v); }
+    return 0;
+}
+
+fn get_base(ctx: i64, slot: i64) -> i64 {
+    if (slot < 64) { return get32(ctx, 1168 + slot * 4); }
+    return 0;
+}
+
+// Metadata for the expression most recently parsed by parse_primary.
+fn set_expr(ctx: i64, t: i64, aux: i64, base: i64, slot: i64) -> i64 {
+    put32(ctx, 112, t);
+    put32(ctx, 116, aux);
+    put32(ctx, 120, base);
+    put32(ctx, 124, slot);
+    return 0;
+}
+
 fn emit_prologue(ctx: i64) -> i64 {
     emit8(ctx, 85);
     emit8(ctx, 72);
@@ -606,7 +761,7 @@ fn emit_prologue(ctx: i64) -> i64 {
     emit8(ctx, 72);
     emit8(ctx, 129);
     emit8(ctx, 236);
-    emit32(ctx, 256);
+    emit32(ctx, 512);
     return 0;
 }
 
@@ -621,6 +776,55 @@ fn emit_epilogue(ctx: i64) -> i64 {
 fn emit_call(ctx: i64, label: i64) -> i64 {
     emit8(ctx, 232);
     new_patch(ctx, label);
+    return 0;
+}
+
+// The trap text is appended once, on demand, and shared by every guard.
+fn bounds_msg_off(ctx: i64) -> i64 {
+    let off = get32(ctx, 128);
+    if (off == 4294967295) {
+        off = get32(ctx, 20);
+        let s = "index out of bounds\n";
+        let i = 0;
+        while (get8(s, i) != 0) {
+            emit_data8(ctx, get8(s, i));
+            i = i + 1;
+        }
+        put32(ctx, 128, off);
+    }
+    return off;
+}
+
+// eax is the index: reject negative values and values >= len.
+fn emit_bounds_guard(ctx: i64, n: i64) -> i64 {
+    bounds_msg_off(ctx);
+    emit8(ctx, 133); emit8(ctx, 192);          // test eax,eax
+    emit8(ctx, 15); emit8(ctx, 136);           // js trap
+    new_patch(ctx, get32(ctx, 108));
+    emit8(ctx, 61);                            // cmp eax,imm32
+    emit32(ctx, n);
+    emit8(ctx, 15); emit8(ctx, 131);           // jae trap
+    new_patch(ctx, get32(ctx, 108));
+    return 0;
+}
+
+fn emit_bounds_routine(ctx: i64) -> i64 {
+    if (get32(ctx, 128) == 4294967295) { return 0; }
+    set_label(ctx, get32(ctx, 108));
+    emit8(ctx, 85);
+    emit8(ctx, 72); emit8(ctx, 137); emit8(ctx, 229);
+    emit8(ctx, 72); emit8(ctx, 131); emit8(ctx, 236); emit8(ctx, 32);
+    // write(1, message, 20) -- message already includes the newline.
+    emit8(ctx, 72); emit8(ctx, 199); emit8(ctx, 198); emit32(ctx, get32(ctx, 128) + 8388608);
+    emit8(ctx, 186); emit32(ctx, 20);
+    emit8(ctx, 191); emit32(ctx, 1);
+    emit8(ctx, 184); emit32(ctx, 1);
+    emit8(ctx, 15); emit8(ctx, 5);
+    emit8(ctx, 184); emit32(ctx, 3);          // exit(3)
+    emit8(ctx, 137); emit8(ctx, 199);
+    emit8(ctx, 184); emit32(ctx, 60);
+    emit8(ctx, 15); emit8(ctx, 5);
+    emit8(ctx, 201); emit8(ctx, 195);
     return 0;
 }
 
@@ -733,6 +937,25 @@ fn emit_builtin(ctx: i64, name: i64, argc: i64) -> i64 {
         emit8(ctx, 72); emit8(ctx, 137); emit8(ctx, 200);
         return 1;
     }
+    if (name == 1027815951) {
+        // Same bump allocation as alloc(), then rep stosb zeroes the block.
+        emit8(ctx, 72); emit8(ctx, 139); emit8(ctx, 4); emit8(ctx, 37); emit32(ctx, 8388608);
+        emit8(ctx, 73); emit8(ctx, 137); emit8(ctx, 248);  // mov r8,rdi (n)
+        emit8(ctx, 72); emit8(ctx, 137); emit8(ctx, 193);  // rcx = old
+        emit8(ctx, 72); emit8(ctx, 137); emit8(ctx, 194);  // rdx = old
+        emit8(ctx, 72); emit8(ctx, 1); emit8(ctx, 250);    // add old+n
+        emit8(ctx, 72); emit8(ctx, 131); emit8(ctx, 194); emit8(ctx, 7);
+        emit8(ctx, 72); emit8(ctx, 131); emit8(ctx, 226); emit8(ctx, 248);
+        emit8(ctx, 72); emit8(ctx, 137); emit8(ctx, 208);  // rax = new
+        emit8(ctx, 72); emit8(ctx, 137); emit8(ctx, 4); emit8(ctx, 37); emit32(ctx, 8388608);
+        emit8(ctx, 65); emit8(ctx, 137); emit8(ctx, 201);  // r9 = old
+        emit8(ctx, 72); emit8(ctx, 137); emit8(ctx, 207);  // rdi = old
+        emit8(ctx, 68); emit8(ctx, 137); emit8(ctx, 193);  // rcx = n
+        emit8(ctx, 49); emit8(ctx, 192);                   // xor eax,eax
+        emit8(ctx, 243); emit8(ctx, 170);                  // rep stosb
+        emit8(ctx, 68); emit8(ctx, 137); emit8(ctx, 200);  // rax = old
+        return 1;
+    }
     if (name == 1684202606) { emit8(ctx, 184); emit32(ctx, 1); emit8(ctx, 15); emit8(ctx, 5); return 1; }
     if (name == 2924261631) { emit8(ctx, 184); emit32(ctx, 0); emit8(ctx, 15); emit8(ctx, 5); return 1; }
     if (name == 2545147895) {
@@ -834,12 +1057,13 @@ fn parse_expr(ctx: i64, minprec: i64) -> i64 {
     return 0;
 }
 
-fn parse_primary(ctx: i64) -> i64 {
+fn parse_atom(ctx: i64) -> i64 {
     let k = tok(ctx, get32(ctx, 4), 0);
     if (k == 1) {
         emit8(ctx, 184);
         emit32(ctx, tok(ctx, get32(ctx, 4), 1));
         advance(ctx);
+        set_expr(ctx, 0, 0, 0, 0 - 1);
         put32(ctx, 104, 0);
         return 0;
     }
@@ -847,6 +1071,7 @@ fn parse_primary(ctx: i64) -> i64 {
         emit8(ctx, 184);
         emit32(ctx, 1);
         advance(ctx);
+        set_expr(ctx, 0, 0, 0, 0 - 1);
         put32(ctx, 104, 0);
         return 0;
     }
@@ -854,26 +1079,54 @@ fn parse_primary(ctx: i64) -> i64 {
         emit8(ctx, 184);
         emit32(ctx, 0);
         advance(ctx);
+        set_expr(ctx, 0, 0, 0, 0 - 1);
+        put32(ctx, 104, 0);
+        return 0;
+    }
+    if (k == 112) {
+        emit8(ctx, 184);
+        emit32(ctx, 0);
+        advance(ctx);
+        set_expr(ctx, 4, 0, 0, 0 - 1);
         put32(ctx, 104, 0);
         return 0;
     }
     if (k == 3) {
         let i = get32(ctx, 4);
+        let l = tok(ctx, i, 2);
+        let a = tok(ctx, i, 1) + 8388608;
         emit8(ctx, 184);
-        emit32(ctx, tok(ctx, i, 1) + 8388608);
+        emit32(ctx, a);
         advance(ctx);
-        put32(ctx, 104, tok(ctx, i, 2));
+        set_expr(ctx, 1, l, a, 0 - 1);
+        put32(ctx, 104, l);
         return 0;
     }
     if (k == 111) {
         advance(ctx);
         expect(ctx, 4);
-        let i = get32(ctx, 4);
-        let l = tok(ctx, i, 2);
-        expect(ctx, 3);
+        let l = 0;
+        if (tok(ctx, get32(ctx, 4), 0) == 3) {
+            l = tok(ctx, get32(ctx, 4), 2);
+            advance(ctx);
+        } else {
+            if (tok(ctx, get32(ctx, 4), 0) == 2) {
+                let slot = local(ctx, tok(ctx, get32(ctx, 4), 1), 0);
+                if (slot == 0 - 1) { die(ctx, "unknown variable"); }
+                if (get_type(ctx, slot) == 2) {
+                    l = get_aux(ctx, slot);
+                } else {
+                    l = get_strlen(ctx, slot);
+                }
+                advance(ctx);
+            } else {
+                die(ctx, "expected expression");
+            }
+        }
         expect(ctx, 5);
         emit8(ctx, 184);
         emit32(ctx, l);
+        set_expr(ctx, 0, 0, 0, 0 - 1);
         put32(ctx, 104, 0);
         return 0;
     }
@@ -888,6 +1141,7 @@ fn parse_primary(ctx: i64) -> i64 {
         advance(ctx);
         parse_expr(ctx, 7);
         emit8(ctx, 72); emit8(ctx, 247); emit8(ctx, 216);  // neg rax
+        set_expr(ctx, 0, 0, 0, 0 - 1);
         put32(ctx, 104, 0);
         return 0;
     }
@@ -902,6 +1156,8 @@ fn parse_primary(ctx: i64) -> i64 {
         emit8(ctx, 15);
         emit8(ctx, 182);
         emit8(ctx, 192);
+        set_expr(ctx, 0, 0, 0, 0 - 1);
+        put32(ctx, 104, 0);
         return 0;
     }
     if (k == 33) {
@@ -909,6 +1165,61 @@ fn parse_primary(ctx: i64) -> i64 {
         parse_expr(ctx, 7);
         emit8(ctx, 247);
         emit8(ctx, 208);
+        set_expr(ctx, 0, 0, 0, 0 - 1);
+        put32(ctx, 104, 0);
+        return 0;
+    }
+    if (k == 26) {
+        advance(ctx);
+        if (tok(ctx, get32(ctx, 4), 0) != 2) { die(ctx, "unknown variable"); }
+        let slot = local(ctx, tok(ctx, get32(ctx, 4), 1), 0);
+        if (slot == 0 - 1) { die(ctx, "unknown variable"); }
+        emit_lea(ctx, 0 - (slot + 1) * 8);
+        advance(ctx);
+        set_expr(ctx, 4, 0, 0, 0 - 1);
+        put32(ctx, 104, 0);
+        return 0;
+    }
+    if (k == 13) {
+        advance(ctx);
+        parse_expr(ctx, 7);
+        emit_load_indirect(ctx);
+        set_expr(ctx, 0, 0, 0, 0 - 1);
+        put32(ctx, 104, 0);
+        return 0;
+    }
+    if (k == 28) {
+        let j = get32(ctx, 4) + 1;
+        let depth = 0;
+        let cnt = 1;
+        let done = 0;
+        while (done == 0) {
+            let kk = tok(ctx, j, 0);
+            if (kk == 0) { die(ctx, "expected expression"); }
+            if (kk == 28) { depth = depth + 1; }
+            if (kk == 29) {
+                if (depth == 0) { done = 1; } else { depth = depth - 1; }
+            }
+            if (kk == 9) {
+                if (depth == 0) { cnt = cnt + 1; }
+            }
+            j = j + 1;
+        }
+        let b = alloc_slots(ctx, cnt);
+        advance(ctx);
+        let idx = 0;
+        while (idx < cnt) {
+            parse_expr(ctx, 1);
+            emit8(ctx, 137); emit8(ctx, 133); emit32(ctx, b + idx * 8);
+            idx = idx + 1;
+            if (idx < cnt) {
+                expect(ctx, 9);
+            }
+        }
+        expect(ctx, 29);
+        emit_lea(ctx, b);
+        set_expr(ctx, 2, cnt, b, 0 - 1);
+        put32(ctx, 104, 0);
         return 0;
     }
     if (k == 2) {
@@ -918,6 +1229,12 @@ fn parse_primary(ctx: i64) -> i64 {
         if (tok(ctx, get32(ctx, 4), 0) == 4) {
             let n = parse_call_args(ctx);
             if (emit_builtin(ctx, name, n) == 1) {
+                if (name == 1949609104) { set_expr(ctx, 4, 0, 0, 0 - 1); }
+                if (name == 1027815951) { set_expr(ctx, 4, 0, 0, 0 - 1); }
+                if (name != 1949609104) {
+                    if (name != 1027815951) { set_expr(ctx, 0, 0, 0, 0 - 1); }
+                }
+                put32(ctx, 104, 0);
                 return 0;
             }
             let label = find_fn(ctx, name);
@@ -925,6 +1242,32 @@ fn parse_primary(ctx: i64) -> i64 {
                 die_at(ctx, tidx, "unknown function");
             }
             emit_call(ctx, label);
+            set_expr(ctx, 0, 0, 0, 0 - 1);
+            put32(ctx, 104, 0);
+            return 0;
+        }
+        if (tok(ctx, get32(ctx, 4), 0) == 6) {
+            let si = find_struct(ctx, name);
+            if (si == 0 - 1) { die_at(ctx, tidx, "invalid struct declaration or too many structs/fields"); }
+            let fc = get32(get32(ctx, 152), si * 56 + 4);
+            let b = alloc_slots(ctx, fc);
+            expect(ctx, 6);
+            while (tok(ctx, get32(ctx, 4), 0) != 7) {
+                if (tok(ctx, get32(ctx, 4), 0) != 2) { die(ctx, "invalid struct declaration or too many structs/fields"); }
+                let fh = tok(ctx, get32(ctx, 4), 1);
+                advance(ctx);
+                expect(ctx, 10);
+                parse_expr(ctx, 1);
+                let off = find_field(ctx, si, fh);
+                if (off == 0 - 1) { die(ctx, "invalid struct declaration or too many structs/fields"); }
+                emit8(ctx, 137); emit8(ctx, 133); emit32(ctx, b + off);
+                if (tok(ctx, get32(ctx, 4), 0) == 9) {
+                    advance(ctx);
+                }
+            }
+            expect(ctx, 7);
+            emit_lea(ctx, b);
+            set_expr(ctx, 3, si, b, 0 - 1);
             put32(ctx, 104, 0);
             return 0;
         }
@@ -933,10 +1276,81 @@ fn parse_primary(ctx: i64) -> i64 {
             die_at(ctx, tidx, "unknown variable");
         }
         emit_slot(ctx, slot, 0);
+        set_expr(ctx, get_type(ctx, slot), get_aux(ctx, slot), get_base(ctx, slot), slot);
         put32(ctx, 104, get_strlen(ctx, slot));
         return 0;
     }
     die(ctx, "expected expression");
+    return 0;
+}
+
+// Index and field suffixes bind tighter than every binary operator. All
+// metadata is copied into locals before the recursive parse_expr for the
+// subscript, so nested expressions cannot overwrite it.
+fn parse_postfix(ctx: i64) -> i64 {
+    while (1 == 1) {
+        let k = tok(ctx, get32(ctx, 4), 0);
+        if (k == 28) {
+            let t = get32(ctx, 112);
+            let aux = get32(ctx, 116);
+            let base = get32(ctx, 120);
+            let slot = get32(ctx, 124);
+            if (t != 2) {
+                if (t != 1) { die(ctx, "expected array or string"); }
+            }
+            advance(ctx);
+            parse_expr(ctx, 1);
+            emit_bounds_guard(ctx, aux);
+            emit8(ctx, 80);                       // push index
+            if (slot != 0 - 1) {
+                emit_slot(ctx, slot, 0);
+            } else {
+                if (t == 1) {
+                    emit8(ctx, 184);
+                    emit32(ctx, base);
+                } else {
+                    emit_lea(ctx, base);
+                }
+            }
+            emit8(ctx, 89);                       // pop rcx
+            if (t == 2) { emit8(ctx, 72); emit8(ctx, 193); emit8(ctx, 225); emit8(ctx, 3); }
+            emit8(ctx, 72); emit8(ctx, 1); emit8(ctx, 200);
+            if (t == 1) {
+                emit8(ctx, 15); emit8(ctx, 182); emit8(ctx, 0);
+            } else {
+                emit_load_indirect(ctx);
+            }
+            expect(ctx, 29);
+            set_expr(ctx, 0, 0, 0, 0 - 1);
+            put32(ctx, 104, 0);
+        } else {
+            if (k == 27) {
+                let t = get32(ctx, 112);
+                let si = get32(ctx, 116);
+                let base = get32(ctx, 120);
+                if (t != 3) { die(ctx, "unknown variable"); }
+                advance(ctx);
+                if (tok(ctx, get32(ctx, 4), 0) != 2) { die(ctx, "unknown variable"); }
+                let fh = tok(ctx, get32(ctx, 4), 1);
+                advance(ctx);
+                let off = find_field(ctx, si, fh);
+                if (off == 0 - 1) { die(ctx, "unknown variable"); }
+                emit8(ctx, 139); emit8(ctx, 133); emit32(ctx, base + off);
+                set_expr(ctx, 0, 0, 0, 0 - 1);
+                put32(ctx, 104, 0);
+            } else {
+                return 0;
+            }
+        }
+    }
+    return 0;
+}
+
+// parse_expr only ever calls this entry point, so postfix handling applies
+// to literals, calls, variables and dereferences uniformly.
+fn parse_primary(ctx: i64) -> i64 {
+    parse_atom(ctx);
+    parse_postfix(ctx);
     return 0;
 }
 
@@ -971,6 +1385,23 @@ fn skip_fn(ctx: i64) -> i64 {
     return 0;
 }
 
+fn skip_struct(ctx: i64) -> i64 {
+    let depth = 0;
+    while (tok(ctx, get32(ctx, 4), 0) != 0) {
+        let k = tok(ctx, get32(ctx, 4), 0);
+        advance(ctx);
+        if (k == 6) { depth = depth + 1; }
+        if (k == 7) {
+            depth = depth - 1;
+            if (depth == 0) {
+                if (tok(ctx, get32(ctx, 4), 0) == 8) { advance(ctx); }
+                return 0;
+            }
+        }
+    }
+    return 0;
+}
+
 fn parse_stmt(ctx: i64) -> i64 {
     let k = tok(ctx, get32(ctx, 4), 0);
     if (k == 8) {
@@ -981,6 +1412,12 @@ fn parse_stmt(ctx: i64) -> i64 {
         skip_fn(ctx);
         return 0;
     }
+    if (k == 2) {
+        if (tok(ctx, get32(ctx, 4), 1) == 1434959258) {
+            skip_struct(ctx);
+            return 0;
+        }
+    }
     if (k == 100) {
         advance(ctx);
         let name = tok(ctx, get32(ctx, 4), 1);
@@ -988,26 +1425,95 @@ fn parse_stmt(ctx: i64) -> i64 {
         expect(ctx, 16);
         parse_expr(ctx, 1);
         let slen = get32(ctx, 104);
+        let t = get32(ctx, 112);
+        let aux = get32(ctx, 116);
+        let b = get32(ctx, 120);
         expect(ctx, 8);
         let slot = local(ctx, name, 1);
         emit_slot(ctx, slot, 1);
+        set_type(ctx, slot, t);
+        set_aux(ctx, slot, aux);
+        set_base(ctx, slot, b);
         set_strlen(ctx, slot, slen);
         return 0;
     }
-    if (k == 2) {
+    if (k == 13) {
+        advance(ctx);
+        if (tok(ctx, get32(ctx, 4), 0) != 2) { die(ctx, "unknown variable"); }
         let name = tok(ctx, get32(ctx, 4), 1);
-        if (tok(ctx, get32(ctx, 4) + 1, 0) == 16) {
+        advance(ctx);
+        expect(ctx, 16);
+        parse_expr(ctx, 1);
+        emit8(ctx, 137); emit8(ctx, 194);       // mov edx,eax
+        let slot = local(ctx, name, 0);
+        if (slot == 0 - 1) { die(ctx, "unknown variable"); }
+        emit_slot(ctx, slot, 0);
+        emit_store_indirect(ctx);
+        expect(ctx, 8);
+        return 0;
+    }
+    if (k == 2) {
+        let pos = get32(ctx, 4);
+        let name = tok(ctx, pos, 1);
+        if (tok(ctx, pos + 1, 0) == 16) {
             advance(ctx);
             advance(ctx);
             parse_expr(ctx, 1);
             let slen = get32(ctx, 104);
+            let t = get32(ctx, 112);
+            let aux = get32(ctx, 116);
+            let b = get32(ctx, 120);
             expect(ctx, 8);
             let slot = local(ctx, name, 0);
             if (slot == 0 - 1) {
                 die(ctx, "unknown variable");
             }
             emit_slot(ctx, slot, 1);
+            set_type(ctx, slot, t);
+            set_aux(ctx, slot, aux);
+            set_base(ctx, slot, b);
             set_strlen(ctx, slot, slen);
+            return 0;
+        }
+        if (tok(ctx, pos + 1, 0) == 28) {
+            let slot = local(ctx, name, 0);
+            if (slot == 0 - 1) { die(ctx, "unknown variable"); }
+            if (get_type(ctx, slot) != 2) { die(ctx, "expected array or string"); }
+            let cnt = get_aux(ctx, slot);
+            put32(ctx, 4, pos + 1);
+            advance(ctx);
+            parse_expr(ctx, 1);
+            emit_bounds_guard(ctx, cnt);
+            emit8(ctx, 80);                     // push index
+            expect(ctx, 29);
+            expect(ctx, 16);
+            parse_expr(ctx, 1);
+            emit8(ctx, 137); emit8(ctx, 194);   // mov edx,eax
+            emit8(ctx, 89);                     // pop rcx
+            emit_slot(ctx, slot, 0);
+            emit8(ctx, 72); emit8(ctx, 193); emit8(ctx, 225); emit8(ctx, 3);
+            emit8(ctx, 72); emit8(ctx, 1); emit8(ctx, 200);
+            emit8(ctx, 137); emit8(ctx, 16);    // mov [rax],edx
+            expect(ctx, 8);
+            return 0;
+        }
+        if (tok(ctx, pos + 1, 0) == 27) {
+            let slot = local(ctx, name, 0);
+            if (slot == 0 - 1) { die(ctx, "unknown variable"); }
+            if (get_type(ctx, slot) != 3) { die(ctx, "unknown variable"); }
+            let si = get_aux(ctx, slot);
+            let base = get_base(ctx, slot);
+            put32(ctx, 4, pos + 1);
+            advance(ctx);
+            if (tok(ctx, get32(ctx, 4), 0) != 2) { die(ctx, "unknown variable"); }
+            let fh = tok(ctx, get32(ctx, 4), 1);
+            advance(ctx);
+            expect(ctx, 16);
+            parse_expr(ctx, 1);
+            let off = find_field(ctx, si, fh);
+            if (off == 0 - 1) { die(ctx, "unknown variable"); }
+            emit8(ctx, 137); emit8(ctx, 133); emit32(ctx, base + off);
+            expect(ctx, 8);
             return 0;
         }
         parse_expr(ctx, 1);
@@ -1171,6 +1677,7 @@ fn emit_fn(ctx: i64, i: i64) -> i64 {
     set_label(ctx, get32(fp, i * 16 + 12));
     put32(ctx, 64, 0);
     put32(ctx, 72, 0);
+    set_expr(ctx, 0, 0, 0, 0 - 1);
     emit_prologue(ctx);
     let idx = get32(fp, i * 16 + 4);
     let ai = 0;
@@ -1368,12 +1875,13 @@ fn write_elf(ctx: i64) -> i64 {
 }
 
 fn main() -> i64 {
-    let ctx = alloc(1024);
+    let ctx = alloc(2048);
     let i = 0;
-    while (i < 256) {
+    while (i < 512) {
         put32(ctx, i * 4, 0);
         i = i + 1;
     }
+    put32(ctx, 128, 4294967295);
     put32(ctx, 300, 1);
     put32(ctx, 304, 1);
     put32(ctx, 308, 0);
@@ -1402,15 +1910,16 @@ fn main() -> i64 {
         die(ctx, "usage: zvux1 input.zx [-o output]");
     }
     put64(ctx, 76, out);
-    put32(ctx, 8, alloc(240000));   // 15000 tokens; compiler.zx itself is ~12.8k
-    put32(ctx, 16, alloc(200000));
+    put32(ctx, 8, alloc(400000));   // 25000 tokens; compiler.zx itself is ~14k
+    put32(ctx, 16, alloc(400000));
     put32(ctx, 24, alloc(100000));
-    put32(ctx, 32, alloc(2000));
-    put32(ctx, 40, alloc(4000));
+    put32(ctx, 32, alloc(4000));
+    put32(ctx, 40, alloc(20000));
     put32(ctx, 56, alloc(100000));
-    put32(ctx, 68, alloc(2000));
-    put32(ctx, 88, alloc(256));
+    put32(ctx, 68, alloc(8000));
+    put32(ctx, 88, alloc(2048));
     put32(ctx, 92, alloc(176));
+    put32(ctx, 152, alloc(2048));
     put32(ctx, 96, alloc(4096));
     put32(ctx, 20, 24);
     let zp = get32(ctx, 96);
@@ -1435,7 +1944,9 @@ fn main() -> i64 {
     put32(ctx, 44, src);
     put32(ctx, 48, n);
     lex(ctx);
+    register_structs(ctx);
     register_fns(ctx);
+    put32(ctx, 108, 4 + get32(ctx, 28));
     // The driver parses main's body directly at label 0; skip_fn skipped it above.
     let fp = get32(ctx, 32);
     let fi = 0;
@@ -1462,6 +1973,7 @@ fn main() -> i64 {
     set_label(ctx, 0);
     patch_to(ctx, callpatch, 0);
     emit_prologue(ctx);
+    set_expr(ctx, 0, 0, 0, 0 - 1);
     let main_end = 0;
     if (has_main == 1) {
         let mbody = get32(ctx, 4);
@@ -1498,6 +2010,7 @@ fn main() -> i64 {
     emit_epilogue(ctx);
     emit_fns(ctx);
     emit_print_int(ctx);
+    emit_bounds_routine(ctx);
     resolve_patches(ctx);
     write_elf(ctx);
     exit(0);
