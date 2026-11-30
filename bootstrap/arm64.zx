@@ -205,6 +205,7 @@ fn lex(ctx: i64) -> i64 {
                         if (h == 3881817832) { k = 106; }
                         if (h == 3735973052) { k = 113; }
                         if (h == 3099409264) { k = 107; }
+                        if (h == 1434959258) { k = 120; }
                         if (h == 2004302029) { k = 108; }
                         if (h == 3910550021) { k = 109; }
                         if (h == 397771262) { k = 110; }
@@ -220,6 +221,7 @@ fn lex(ctx: i64) -> i64 {
                         if (c == 44) { k = 9; }
                         if (c == 91) { k = 23; }
                         if (c == 93) { k = 24; }
+                        if (c == 46) { k = 119; }
                         if (c == 43) { k = 11; }
                         if (c == 45) { k = 12; if (get8(s, i + 1) == 62) { k = 111; two = 1; } }
                         if (c == 58) { k = 112; }
@@ -439,6 +441,56 @@ fn findfn(ctx: i64, name: i64) -> i64 {
     return 0 - 1;
 }
 
+// --- structs (i64 fields, contiguous slots) --------------------------------
+
+fn findstruct(ctx: i64, name: i64) -> i64 {
+    let i = 0;
+    let n = get64(ctx, 240);
+    while (i < n) {
+        if (get32(get64(ctx, 248), i * 4) == name) { return i; }
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
+fn findfield(ctx: i64, si: i64, name: i64) -> i64 {
+    let n = get32(get64(ctx, 256), si * 4);
+    let i = 0;
+    while (i < n) {
+        if (get32(get64(ctx, 264), si * 256 + i * 4) == name) { return i; }
+        i = i + 1;
+    }
+    return 0 - 1;
+}
+
+fn varstruct(ctx: i64, slot: i64) -> i64 {
+    return get32(get64(ctx, 272), slot * 4) - 1;
+}
+
+fn parse_struct_decl(ctx: i64) -> i64 {
+    advance(ctx);                              // 'struct'
+    let name = tok(ctx, get64(ctx, 16), 1);
+    advance(ctx);
+    expect(ctx, 6);                            // '{'
+    let si = get64(ctx, 240);
+    put32(get64(ctx, 248), si * 4, name);
+    let fi = 0;
+    while (tok(ctx, get64(ctx, 16), 0) != 7) {
+        if (tok(ctx, get64(ctx, 16), 0) == 0) { die("bad struct field"); }
+        let fnm = tok(ctx, get64(ctx, 16), 1);
+        advance(ctx);
+        expect(ctx, 112);                      // ':'
+        advance(ctx);                          // type name (i64)
+        put32(get64(ctx, 264), si * 256 + fi * 4, fnm);
+        fi = fi + 1;
+        if (tok(ctx, get64(ctx, 16), 0) == 9) { advance(ctx); }
+    }
+    expect(ctx, 7);
+    put32(get64(ctx, 256), si * 4, fi);
+    put64(ctx, 240, si + 1);
+    return 0;
+}
+
 // --- variables -------------------------------------------------------------
 
 fn findvar(ctx: i64, name: i64) -> i64 {
@@ -523,6 +575,43 @@ fn emit_print_str(ctx: i64, off: i64, slen: i64) -> i64 {
 fn parse_primary(ctx: i64) -> i64 {
     let i = get64(ctx, 16);
     let k = tok(ctx, i, 0);
+    if (k == 2) {
+        if (tok(ctx, i + 1, 0) == 6) {          // Struct { ... }
+            let si = findstruct(ctx, tok(ctx, i, 1));
+            if (si == 0 - 1) { die("unknown struct"); }
+            put64(ctx, 280, si);
+            advance(ctx);
+            advance(ctx);
+            let base = get64(ctx, 64);
+            put64(ctx, 64, base + get32(get64(ctx, 256), si * 4));
+            while (tok(ctx, get64(ctx, 16), 0) != 7) {
+                let fnm = tok(ctx, get64(ctx, 16), 1);
+                advance(ctx);
+                expect(ctx, 112);
+                let fi = findfield(ctx, si, fnm);
+                if (fi == 0 - 1) { die("unknown field"); }
+                parse_expr(ctx, 1);
+                emit32(ctx, ins_strx(0, 31, var_off(base + fi)));
+                if (tok(ctx, get64(ctx, 16), 0) == 9) { advance(ctx); }
+            }
+            expect(ctx, 7);
+            return 0;
+        }
+        if (tok(ctx, i + 1, 0) == 119) {       // variable.field
+            let slot = findvar(ctx, tok(ctx, i, 1));
+            if (slot == 0 - 1) { die("unknown variable"); }
+            let si = varstruct(ctx, slot);
+            if (si < 0) { die("not a struct"); }
+            advance(ctx);
+            advance(ctx);
+            let fi = findfield(ctx, si, tok(ctx, get64(ctx, 16), 1));
+            if (fi == 0 - 1) { die("unknown field"); }
+            advance(ctx);
+            let base = slot - get32(get64(ctx, 256), si * 4);
+            emit32(ctx, ins_ldrx(0, 31, var_off(base + fi)));
+            return 0;
+        }
+    }
     if (k == 1) {
         let v = tok(ctx, i, 1);
         advance(ctx);
@@ -791,14 +880,33 @@ fn parse_stmt(ctx: i64) -> i64 {
             put32(get64(ctx, 200), slot * 4, idx);
             put64(ctx, 176, base + idx * 8);
         } else {
+            put64(ctx, 280, 0 - 1);
             parse_expr(ctx, 1);
             expect(ctx, 8);
             let slot = newvar(ctx, name);
+            put32(get64(ctx, 272), slot * 4, get64(ctx, 280) + 1);
+            put64(ctx, 280, 0 - 1);
             emit32(ctx, ins_strx(0, 31, var_off(slot)));
         }
         return 0;
     }
     if (k == 2) {
+        if (tok(ctx, i + 1, 0) == 119) {
+            let slot = findvar(ctx, tok(ctx, i, 1));
+            if (slot == 0 - 1) { die("unknown variable"); }
+            let si = varstruct(ctx, slot);
+            if (si < 0) { die("not a struct"); }
+            advance(ctx);
+            advance(ctx);
+            let fi = findfield(ctx, si, tok(ctx, get64(ctx, 16), 1));
+            if (fi == 0 - 1) { die("unknown field"); }
+            advance(ctx);
+            expect(ctx, 16);
+            parse_expr(ctx, 1);
+            emit32(ctx, ins_strx(0, 31, var_off(slot - get32(get64(ctx, 256), si * 4) + fi)));
+            expect(ctx, 8);
+            return 0;
+        }
         let name = tok(ctx, i, 1);
         if (tok(ctx, i + 1, 0) == 16) {
             advance(ctx);
@@ -1057,6 +1165,12 @@ fn main() -> i64 {
     put64(ctx, 200, alloc(4096));
     put64(ctx, 208, alloc(65536));
     put64(ctx, 216, 0);
+    put64(ctx, 240, 0);
+    put64(ctx, 248, alloc(4096));
+    put64(ctx, 256, alloc(4096));
+    put64(ctx, 264, alloc(65536));
+    put64(ctx, 272, alloc(4096));
+    put64(ctx, 280, 0 - 1);
     put64(ctx, 220, new_label(ctx));
 
     let fd = open(infile, 0, 0);
@@ -1071,14 +1185,14 @@ fn main() -> i64 {
     emit_b(ctx, mainlab);
     while (tok(ctx, get64(ctx, 16), 0) != 0) {
         if (tok(ctx, get64(ctx, 16), 0) == 108) { parse_fn(ctx); }
-        else { advance(ctx); }
+        else { if (tok(ctx, get64(ctx, 16), 0) == 120) { parse_struct_decl(ctx); } else { advance(ctx); } }
     }
     put64(ctx, 16, 0);
     emit32(ctx, 0xD14007FF);
     set_label(ctx, mainlab);
     while (tok(ctx, get64(ctx, 16), 0) != 0) {
         if (tok(ctx, get64(ctx, 16), 0) == 108) { skip_fn_decl(ctx); }
-        else { parse_stmt(ctx); }
+        else { if (tok(ctx, get64(ctx, 16), 0) == 120) { parse_struct_decl(ctx); } else { parse_stmt(ctx); } }
     }
     emit32(ctx, ins_movz(0, 0));
     emit32(ctx, ins_movz(8, 93));

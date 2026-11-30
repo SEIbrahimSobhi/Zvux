@@ -1,0 +1,76 @@
+name: Zvux CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    name: Linux — full acceptance + cross-target structural checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools (host only; generated programs stay dependency-free)
+        run: sudo apt-get update && sudo apt-get install -y nasm qemu-user-static
+      - name: Build and run the full suite
+        run: make clean && make && make test
+      - name: AArch64 runtime (qemu-user)
+        run: make test-a64
+      - name: WASM structural check
+        run: make test-wasm
+      - name: Mach-O structural check
+        run: make test-macos
+      - name: PE32+ structural check
+        run: |
+          make build/m5_pe.exe
+          bash tests/check_pe.sh build/m5_pe.exe
+      - name: Static linking check
+        run: |
+          test -f build/zvux2
+          readelf -d build/zvux2 | grep -q 'There is no dynamic section'
+      - name: Upload structural artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zvux-cross-targets
+          path: |
+            build/m19_macho.macho
+            build/m24_struct.macho
+            build/m5_pe.exe
+
+  macos:
+    name: macOS — Mach-O validation (structural only, no runtime claim)
+    needs: linux
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: zvux-cross-targets
+          path: build
+      - name: Verify that macOS accepts the Mach-O container
+        run: |
+          codesign --force --sign - build/m19_macho.macho
+          codesign --verify --verbose build/m19_macho.macho
+          codesign --force --sign - build/m24_struct.macho
+          codesign --verify --verbose build/m24_struct.macho
+
+  windows:
+    name: Windows — PE32+ header check (structural only, no runtime claim)
+    needs: linux
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: zvux-cross-targets
+          path: build
+      - name: Check MZ and PE signatures
+        shell: pwsh
+        run: |
+          $b = [System.IO.File]::ReadAllBytes('build/m5_pe.exe')
+          if ($b[0] -ne 0x4D -or $b[1] -ne 0x5A) { throw 'missing MZ magic' }
+          $pe = [BitConverter]::ToInt32($b, 0x3C)
+          if ($b[$pe] -ne 0x50 -or $b[$pe+1] -ne 0x45 -or $b[$pe+2] -ne 0x00 -or $b[$pe+3] -ne 0x00) {
+            throw 'missing PE\\0\\0 magic'
+          }
+          Write-Host 'PE32+ header OK'

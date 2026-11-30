@@ -1,6 +1,9 @@
-# Zvux — v1.0 (M1–M6) + M7.1–M7.5 + M8 + M9.1–M9.6: من assembly نقي إلى مترجم يترجم نفسه #
+# Zvux v1.4.0 — من assembly نقي إلى مترجم يترجم نفسه (x86-64، AArch64، WASM، PE، Mach-O) #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
+
+> الأقسام القديمة هنا بتوصف حالة كل مرحلة وقت ما اتكتبت. **الحالة الحالية**
+> في آخر قسم (M24/M25) وفي `ROADMAP_AR.md` و`CHANGELOG_AR.md`.
 
 هذا المستودع يحتوي على **Stage-0 bootstrap compiler** مكتمل لـ M1–M6، ومعاه مترجم ثانٍ مكتوب بـ Zvux نفسه (`bootstrap/compiler.zx`) بيحقق الـ self-hosting.
 مكتوب بلغة تجميع x86-64 فقط، ويُجمَّع مباشرة إلى ملف ELF64 التنفيذي `build/zvux0`
@@ -24,6 +27,10 @@
 > M9.4: مكتبتا bits وctype → `passed=50 failed=0`.
 > M9.5: تنسيق الأعداد ومولّد عشوائي → `passed=51 failed=0`.
 > M9.6: بحث في النصوص وترتيب المصفوفات → `passed=72 failed=0`.
+> M10–M20: unary، UTF-8، PE32+، Result، AArch64، WASM، `for` وbitwise → `passed=72 failed=0`.
+> M21: حسابات وshifts بـ64-بت على x86 → `passed=72 failed=0`.
+> M24: structs بحقول `i64` على ARM/WASM/Mach-O → `passed=76 failed=0`.
+> M25: `LICENSE` + CI + `CHANGELOG_AR.md` + `tools/install.sh` + tag `v1.4.0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -1131,7 +1138,7 @@ zvux-pe
 
 ```bash
 cd Zvux
-make clean && make && make test      # لازم ينتهي بـ passed=72 failed=0
+make clean && make && make test      # لازم ينتهي بـ passed=76 failed=0
 ```
 
 الاختبارات الجديدة:
@@ -1173,7 +1180,7 @@ ldd build/m5_fileio              # not a dynamic executable
 
 ```bash
 cd Zvux
-make clean && make && make test          # passed=72 failed=0
+make clean && make && make test          # passed=76 failed=0
 
 make build/zvux1                        # zvux0 يترجم compiler.zx
 make build/zvux2                        # zvux1 يترجم compiler.zx
@@ -1285,7 +1292,7 @@ exit(0)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=72 failed=0  (من ضمنها m7_match و m7_error_match)
+# passed=76 failed=0  (من ضمنها m7_match و m7_error_match)
 make inspect-m6
 # self-host fixed point zvux2 == zvux3 لسه شغال
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1375,7 +1382,7 @@ index out of bounds
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=72 failed=0
+# passed=76 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1442,7 +1449,7 @@ invalid digit in numeric literal (use 0-9, 0x hex, 0b binary)
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=72 failed=0
+# passed=76 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1493,7 +1500,7 @@ bash tests/check_pe.sh build/m5_pe.exe
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=72 failed=0
+# passed=76 failed=0
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1569,7 +1576,7 @@ ARM)، هيطبع تحذير إن الأرقام داخلها overhead من `qem
 ```bash
 cd Zvux
 make clean && make && make test
-# passed=72 failed=0
+# passed=76 failed=0
 make bench N=5
 make inspect-m6
 # self-host fixed point zvux2 == zvux3
@@ -1657,7 +1664,7 @@ bash tools/zxbundle.sh demo.zx -o build/demo.bundled.zx
 
 ```bash
 make clean && make && make test
-# passed=72 failed=0
+# passed=76 failed=0
 make bundle
 make inspect-m6
 bash tests/check_pe.sh build/m5_pe.exe
@@ -1726,7 +1733,7 @@ print(~5 & 3)      // خطأ: استخدم قوسين
 
 ```bash
 make clean && make && make test
-# passed=72 failed=0
+# passed=76 failed=0
 ```
 
 ### 25.5 حدود صادقة
@@ -1771,7 +1778,7 @@ make clean && make && make test
 
 ```bash
 make clean && make && make test
-# passed=72 failed=0
+# passed=76 failed=0
 ```
 
 
@@ -1790,7 +1797,7 @@ make clean && make && make test
 
 ```bash
 make clean && make && make test
-# passed=72 failed=0
+# passed=76 failed=0
 ```
 
 
@@ -1802,7 +1809,7 @@ make clean && make && make test
 - `stdlib/sort.zx`: `arr_sort` (selection sort في المكان) و`arr_binary_search`
   على مصفوفة مرتّبة، وكلهم شغالين على `&array` + الطول.
 - الاختبار `tests/m9_stdlib_search_sort.zx` بيطلع `6 / -1 / 0 / 4 / 1 / 2 / 5 / 9 / 2 / -1`.
-- `make clean && make && make test` → `passed=72 failed=0`.
+- `make clean && make && make test` → `passed=76 failed=0`.
 
 ---
 
@@ -1822,7 +1829,7 @@ make clean && make && make test
 - **Optional semicolons:** the self-hosted compiler inserts `;` at a newline
   after a value or a closing delimiter, so one source style works in both
   compilers. Explicit `;` remains valid.
-- Tests: 66 total (`passed=72 failed=0`), including Arabic identifiers,
+- Tests: 66 total (`passed=76 failed=0`), including Arabic identifiers,
   optional semicolons, and unary/binary composition compiled by both `zvux0`
   and `zvux2`.
 
@@ -1848,7 +1855,7 @@ bash tools/zvux demo.zx -o demo.bin # bundle, compile only
   The x86-64 target keeps the full feature set.
 - `tests/m11_arm64.zx` and `tests/m12_arm64_data.zx` run under
   `qemu-aarch64-static`; both ELFs have no dynamic section. Total tests:
-  `passed=72 failed=0` (ARM tests skip automatically if qemu-aarch64-static
+  `passed=76 failed=0` (ARM tests skip automatically if qemu-aarch64-static
   is not installed).
 
 ```bash
@@ -1872,7 +1879,7 @@ readelf -h build/m11_arm64.a64 | grep Machine
   `a[i] = v`, and `len(a)`. Storage is a bump region in the generated
   program's stack frame. Bounds are now checked at runtime: an out-of-range
   index exits with status 1.
-- `make test-a64` runs both ARM tests; `passed=72 failed=0`.
+- `make test-a64` runs both ARM tests; `passed=76 failed=0`.
 
 
 ---
@@ -1890,7 +1897,7 @@ readelf -h build/m11_arm64.a64 | grep Machine
   (`tests/check_wasm.sh`). Runtime execution was additionally verified with
   a local WebAssembly host using WASI `fd_write`; the full test program
   prints the expected values.
-- Total tests: `passed=72 failed=0`.
+- Total tests: `passed=76 failed=0`.
 
 ```bash
 make                 # builds zvux0, zvux-arm64 and zvux-wasm
@@ -1911,7 +1918,7 @@ make test-wasm       # check build/m13_wasm.wasm structure
   bytes. Like the ARM target, indices are checked at runtime: an
   out-of-range index executes `unreachable` and traps the module.
 - `tests/check_wasm.sh` now validates the `data` section too; total tests
-  `passed=72 failed=0`. Runtime output of `tests/m14_wasm_data.zx` was
+  `passed=76 failed=0`. Runtime output of `tests/m14_wasm_data.zx` was
   verified with a WASI host.
 
 
@@ -1925,7 +1932,7 @@ make test-wasm       # check build/m13_wasm.wasm structure
   indices and local declarations.
 - Function calls are validated against the declared argument count.
 - `tests/m15_wasm_fn.zx` was verified on a WASI host: `42`, `120`, `10`, `12`.
-- Total tests: `passed=72 failed=0`.
+- Total tests: `passed=76 failed=0`.
 
 
 ---
@@ -1939,7 +1946,7 @@ make test-wasm       # check build/m13_wasm.wasm structure
 - The entry point branches over function bodies; all labels live in one
   absolute code buffer.
 - `tests/m16_arm64_fn.zx` prints `42`, `120`, `10` under
-  `qemu-aarch64-static`. Total tests: `passed=72 failed=0`.
+  `qemu-aarch64-static`. Total tests: `passed=76 failed=0`.
 
 
 ---
@@ -1953,7 +1960,7 @@ make test-wasm       # check build/m13_wasm.wasm structure
 - Verified with a WASI host: valid indices print `20` and `99`; index `3`
   on a 3-element array traps with `RuntimeError: unreachable`. ARM exits
   with code 1 for the same program.
-- Total tests: `passed=72 failed=0`.
+- Total tests: `passed=76 failed=0`.
 
 
 ---
@@ -1968,7 +1975,7 @@ make test-wasm       # check build/m13_wasm.wasm structure
   (WASI host).
 - `examples/01_hello.zx` … `examples/05_functions.zx` were verified on all
   three executable targets; `make examples` builds and runs them on x86.
-- Total tests: `passed=72 failed=0`.
+- Total tests: `passed=76 failed=0`.
 
 
 ---
@@ -1988,7 +1995,7 @@ make test-wasm       # check build/m13_wasm.wasm structure
 - **Not execution-verified**: no macOS machine is available here. On Apple
   Silicon an ad-hoc signature is usually required
   (`codesign --force --sign - build/m19_macho.macho`).
-- Total tests: `passed=72 failed=0`.
+- Total tests: `passed=76 failed=0`.
 
 
 ---
@@ -2003,7 +2010,7 @@ make test-wasm       # check build/m13_wasm.wasm structure
 - Note: the original x86 Stage-0 still evaluates shifts as 32-bit. The
   64-bit shift gap is closed on ARM/WASM/Mach-O; x86 remains a deliberate
   future item.
-- Total tests: `passed=72 failed=0`.
+- Total tests: `passed=76 failed=0`.
 
 
 ---
@@ -2020,4 +2027,41 @@ make test-wasm       # check build/m13_wasm.wasm structure
   entry offset at ctx+224) was exposed by 64-bit multiplication and fixed by
   moving the entry offset to ctx+232.
 - `tests/m21_x86_64bit.zx` verifies full-width results; total tests:
-  `passed=72 failed=0`.
+  `passed=76 failed=0`.
+
+---
+
+## 51) Milestone 24: structs على كل المعماريات (الحالة الحالية)
+
+- صيغة الـ struct: `struct Point { x: i64, y: i64 }`، والاستخدام:
+  `let p = Point { x: 10, y: 20 }`، `print(p.x)`، `p.x = 33`.
+  الحقول من نوع `i64` فقط في كل Backend (زي ما اتقرر في الخطة).
+- `bootstrap/arm64.zx` و`bootstrap/wasm.zx` و`bootstrap/macho.zx` اتعديلوا
+  بنفس الدلالات: token رقم 120 للكلمة `struct`، و119 للنقطة `.`، و helpers
+  `findstruct`/`findfield`/`varstruct`/`parse_struct_decl`.
+- **`bootstrap/stage0.asm` اتصلّح خللين قديمين اكتُشفوا أثناء M24:**
+  1. التعبير `a - f() + b` كان بيطلع `a - (f() + b)` لأن أولوية العمليات كانت
+     في `r12` و`parse_primary` بيكتب عليه. بقت على الستاك (`[rsp]`).
+  2. literal بتاع الـ struct كان بيحفظ مكانه في `G_EXTRA_A/B`، وده بيحصل عليه
+     تراكب لما قيمة حقل تقرأ حقل من struct تاني. بقى له slot خاصّين
+     `G_LIT_STRUCT` و`G_LIT_BASE`.
+- `tests/m24_struct.zx` بيتشغّل فعليًا على x86-64 وAArch64 (عبر qemu)، ويتفحص
+  هيكليًا على WASM وMach-O. النتيجة المتوقعة:
+  `10 / 20 / 33 / 20 / 53 / 33 / 22 / 56`.
+- الإجمالي: `make test` → `passed=76 failed=0`، ونقطة الثبات
+  `zvux2 == zvux3` لسه سليمة، و`readelf -d build/zvux2` بيقول
+  `There is no dynamic section in this file.`
+
+```bash
+make test && make test-a64 && make test-wasm && make test-macos
+```
+
+## 52) Milestone 25: إصدار رسمي وCI
+
+- `LICENSE` (MIT)، `VERSION` (`1.4.0`)، `CHANGELOG_AR.md` بالعربي،
+  و`tools/install.sh` (بيستخدم nasm على المضيف فقط، والبرنامج الناتج
+  zero-dependency).
+- `.github/workflows/ci.yml`: اختبارات كاملة على Ubuntu، فحص هيكلي لـMach-O
+  على macOS وPE32+ على Windows. **مفيش ادّعاء تشغيل_pe/ماك قبل تحققك أنت**؛
+  الـ CI بيفحص الهيكل بس.
+- الـ tag `v1.4.0` اترفع على `main`.

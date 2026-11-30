@@ -140,6 +140,8 @@ phdr2:
 %define G_DATA_VADDR   G_BASE+888
 %define G_HEAP_OFFSET  G_BASE+896
 %define G_BOUNDS_MSG   G_BASE+904
+%define G_LIT_STRUCT   G_BASE+912       ; struct literal survives nested field reads
+%define G_LIT_BASE     G_BASE+920       ; struct literal base slot survives parse_expr
 
 ; Token layout: 32 bytes
 %define TK_KIND        0               ; u64
@@ -2735,9 +2737,11 @@ parse_exit:
 
 ; Pratt expression parser. r12d = minimum precedence.
 parse_expr:
-    push r12
-    call parse_primary
+    push r12                            ; save caller's scratch r12
+    push r12                            ; [rsp] = this level's min precedence
+    call parse_primary                  ; may clobber r12, slot keeps precedence safe
 .ploop:
+    mov r12, [rsp]                      ; reload min precedence after any nested parse
     mov rax, [r13+TK_KIND]
     cmp rax, TK_OROR
     je .oror
@@ -2775,6 +2779,7 @@ parse_expr:
     je .bit_shl
     cmp rax, TK_SHR
     je .bit_shr
+    add rsp, 8                          ; drop this level's precedence slot
     pop r12
     ret
 .plus:
@@ -3183,7 +3188,8 @@ parse_expr:
     EB 0xC0
     jmp .ploop
 .done_op:
-    pop r12
+    add rsp, 8                          ; drop this level's precedence slot
+    pop r12                             ; restore caller's r12
     call set_int_type
     ret
 
@@ -3521,7 +3527,7 @@ parse_primary:
     call find_struct
     cmp rax, -1
     je .bad_struct
-    mov [r15+G_EXTRA_A], rax            ; struct index
+    mov [r15+G_LIT_STRUCT], rax         ; struct index in a slot parse_expr never touches
     lea rdx, [r15+ARENA_STRUCTS]
     imul r8, rax, ST_SIZE
     add rdx, r8
@@ -3529,7 +3535,7 @@ parse_primary:
     mov [r15+G_EXTRA_C], rcx            ; field count
     mov rax, rcx
     call alloc_slots
-    mov [r15+G_EXTRA_B], rax            ; base displacement
+    mov [r15+G_LIT_BASE], rax           ; base displacement in a parse_expr-safe slot
     call next_tok                       ; consume struct name
     mov rax, TK_LBRACE
     call expect
@@ -3540,7 +3546,7 @@ parse_primary:
     jne .bad_struct
     mov rax, [r13+TK_VAL]
     mov [r15+G_FIELD_HASH], rax         ; field hash survives parse_expr
-    mov rax, [r15+G_EXTRA_A]
+    mov rax, [r15+G_LIT_STRUCT]
     mov [r15+G_FIELD_STRUCT], rax       ; struct index survives parse_expr
     call next_tok
     mov rax, TK_COLON
@@ -3552,7 +3558,7 @@ parse_primary:
     call find_field
     cmp rax, -1
     je .bad_struct
-    add rax, [r15+G_EXTRA_B]
+    add rax, [r15+G_LIT_BASE]
     call emit_store_eax_disp32
     cmp qword [r13+TK_KIND], TK_COMMA
     jne .sl_finish
@@ -3561,10 +3567,10 @@ parse_primary:
 .sl_finish:
     mov rax, TK_RBRACE
     call expect
-    mov rax, [r15+G_EXTRA_B]
+    mov rax, [r15+G_LIT_BASE]
     mov [r15+G_EXPR_BASE], rax
     call emit_lea_disp32
-    mov rax, [r15+G_EXTRA_A]
+    mov rax, [r15+G_LIT_STRUCT]
     mov [r15+G_EXPR_AUX], rax
     mov qword [r15+G_EXPR_TYPE], TY_STRUCT
     ret

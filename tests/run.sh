@@ -321,6 +321,8 @@ expect_aarch64 m17_bounds $'20\n99'
 expect_aarch64 m18_for $'10\n60'
 expect_aarch64 m20_bitwise $'8\n14\n6\n32\n16\n9'
 expect_ok m21_x86_64bit $'1099511627776\n1099511627781\n34359738368\n-1099511627776\n1048576\n2\n-5\n15' 0
+expect_ok m24_struct $'10\n20\n33\n20\n53\n33\n22\n56' 0
+expect_aarch64 m24_struct $'10\n20\n33\n20\n53\n33\n22\n56'
 
 expect_wasm() {
     local log="build/m13_wasm.log" bin="build/m13_wasm.wasm"
@@ -424,6 +426,22 @@ expect_wasm() {
         cat "$log"
         fail=$((fail+1))
     fi
+
+    local bin7="build/m24_struct.wasm"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-wasm tests/m24_struct.zx -o "$bin7" >>"$log" 2>&1; then
+        echo "FAIL m24_struct: cannot compile test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_wasm.sh "$bin7" >>"$log" 2>&1; then
+        echo "PASS m24_struct (i64 struct fields, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m24_struct: bad module structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
 }
 
 expect_wasm
@@ -447,6 +465,22 @@ check_macho() {
         pass=$((pass+1))
     else
         echo "FAIL m19_macho: bad Mach-O structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
+
+    local bin2="build/m24_struct.macho"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-macho tests/m24_struct.zx -o "$bin2" >>"$log" 2>&1; then
+        echo "FAIL m24_struct: cannot compile Mach-O test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_macho.sh "$bin2" >>"$log" 2>&1; then
+        echo "PASS m24_struct (Mach-O 64 ARM64, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m24_struct: bad Mach-O structure"
         cat "$log"
         fail=$((fail+1))
     fi

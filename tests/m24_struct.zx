@@ -1,0 +1,16 @@
+// M24: structs with i64 fields on every backend (x86, AArch64, WASM, Mach-O).
+struct Point { x: i64, y: i64 }
+struct Pair { a: i64, b: i64 }
+let p = Point { x: 10, y: 20 }
+print(p.x)
+print(p.y)
+p.x = 33
+print(p.x)
+print(p.y)
+print(p.x + p.y)
+let q = Pair { a: p.x, b: p.y + 2 }
+print(q.a)
+print(q.b)
+q.b = q.b + 1
+print(q.a + q.b)
+exit(0)

@@ -17,10 +17,11 @@ Zvux لغة برمجة صغيرة سريعة، هدفها إن البرنامج 
 |---|---|---|
 | Linux x86-64 | ELF64 بـ syscalls مباشرة | كامل |
 | Windows x86-64 | PE32+ يستورد KERNEL32.DLL | هيكلياً (التشغيل لسه محتاج تجربة منك على Windows) |
-| Linux AArch64 | ELF64 بتعليمات ARMv8 مكتوبة بالإيد | نواة + نصوص + مصفوفات + دوال |
-| Web | wasm32 + WASI | نواة + نصوص + مصفوفات + دوال |
+| Linux AArch64 | ELF64 بتعليمات ARMv8 مكتوبة بالإيد | نواة + نصوص + مصفوفات + دوال + structs |
+| Web | wasm32 + WASI | نواة + نصوص + مصفوفات + دوال + structs |
+| macOS ARM64 | Mach-O 64 | هيكلياً (التشغيل لسه محتاج تجربة منك على Mac) + structs |
 
-الاختبارات: `passed=72 failed=0`.
+الاختبارات: `passed=76 failed=0` (الإصدار `v1.4.0`). الدليل ده بيشمل structs على كل الأهداف من M24.
 
 ---
 
@@ -54,10 +55,10 @@ make test
 
 ```
 ----
-passed=72 failed=0
+passed=76 failed=0
 ```
 
-لو شفت `passed=72 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=76 failed=0` يبقى كل حاجة تمام.
 
 الأدوات اللي اتولدت في `build/`:
 
@@ -263,5 +264,5 @@ make examples
 
 ---
 
-**الخلاصة:** نزّل → `make clean && make && make test` → لو `passed=72 failed=0`
+**الخلاصة:** نزّل → `make clean && make && make test` → لو `passed=76 failed=0`
 يبقى تقدر تبدأ تكتب `hello.zx` وتشغّله بالأوامر فوق. وأنا معاك في أي خطوة.

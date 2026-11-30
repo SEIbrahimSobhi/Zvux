@@ -42,8 +42,13 @@ build/m19_macho.macho: build/zvux-macho tests/m19_macho.zx
 	$(RUN) ./build/zvux-macho tests/m19_macho.zx -o build/m19_macho.macho
 	bash tests/check_macho.sh build/m19_macho.macho
 
-test-macos: build/m19_macho.macho
+build/m24_struct.macho: build/zvux-macho tests/m24_struct.zx
+	$(RUN) ./build/zvux-macho tests/m24_struct.zx -o build/m24_struct.macho
+	bash tests/check_macho.sh build/m24_struct.macho
+
+test-macos: build/m19_macho.macho build/m24_struct.macho
 	bash tests/check_macho.sh build/m19_macho.macho
+	bash tests/check_macho.sh build/m24_struct.macho
 
 build/m11_arm64.a64: build/zvux-arm64 tests/m11_arm64.zx
 	$(RUN) ./build/zvux-arm64 tests/m11_arm64.zx -o build/m11_arm64.a64
@@ -97,13 +102,17 @@ build/m18_for.wasm: build/zvux-wasm tests/m18_for.zx
 build/m20_bitwise.wasm: build/zvux-wasm tests/m20_bitwise.zx
 	$(RUN) ./build/zvux-wasm tests/m20_bitwise.zx -o build/m20_bitwise.wasm
 
-test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm build/m18_for.wasm build/m20_bitwise.wasm build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm build/m18_for.wasm build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm
+build/m24_struct.wasm: build/zvux-wasm tests/m24_struct.zx
+	$(RUN) ./build/zvux-wasm tests/m24_struct.zx -o build/m24_struct.wasm
+
+test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm build/m18_for.wasm build/m20_bitwise.wasm build/m24_struct.wasm
 	bash tests/check_wasm.sh build/m13_wasm.wasm
 	bash tests/check_wasm.sh build/m14_wasm_data.wasm
 	bash tests/check_wasm.sh build/m15_wasm_fn.wasm
 	bash tests/check_wasm.sh build/m17_bounds.wasm
 	bash tests/check_wasm.sh build/m18_for.wasm
 	bash tests/check_wasm.sh build/m20_bitwise.wasm
+	bash tests/check_wasm.sh build/m24_struct.wasm
 
 bench: build/zvux0
 	bash tests/bench.sh $(N)
