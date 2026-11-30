@@ -11,6 +11,11 @@ u32() {
     c=$(byte "$f" $(( $1 + 2 ))); d=$(byte "$f" $(( $1 + 3 )))
     echo $(( a + 256 * b + 65536 * c + 16777216 * d ))
 }
+u64() {
+    local lo hi
+    lo=$(u32 "$1"); hi=$(u32 $(( $1 + 4 )))
+    echo $(( lo + 4294967296 * hi ))
+}
 str4() {
     local i c s=""
     for i in 0 1 2 3; do
@@ -42,5 +47,16 @@ entry=$(u32 184)
 # First emitted instruction is a branch over the function bodies.
 b0=$(byte "$f" 512); b3=$(byte "$f" 515)
 [ "$b0" -eq 2 ] && [ "$b3" -eq "$((0x14))" ] || fail "missing entry branch"
+
+# The bump allocator lives in a zero-filled tail of __DATA.
+data_vmsize=$(u64 136)
+data_filesz=$(u64 152)
+[ "$data_vmsize" -gt "$data_filesz" ] || fail "no zero-filled arena in __DATA"
+arena_off=$data_filesz
+rem=$(( arena_off & 4095 ))
+if [ "$rem" -ne 0 ]; then arena_off=$(( arena_off + 4096 - rem )); fi
+heap=$(u64 $(( 4096 + data_filesz - 8 )))
+expect=$(( 0x410000 + arena_off ))
+[ "$heap" -eq "$expect" ] || fail "bad heap pointer $heap (want $expect)"
 
 echo "macho structure OK: $f bytes: $size entry: 0x$(printf %x "$entry")"

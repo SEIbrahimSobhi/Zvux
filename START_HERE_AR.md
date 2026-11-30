@@ -56,10 +56,10 @@ make test
 
 ```
 ----
-passed=89 failed=0
+passed=92 failed=0
 ```
 
-لو شفت `passed=89 failed=0` يبقى كل حاجة تمام.
+لو شفت `passed=92 failed=0` يبقى كل حاجة تمام.
 
 الأدوات اللي اتولدت في `build/`:
 

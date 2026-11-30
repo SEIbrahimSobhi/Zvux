@@ -1,9 +1,9 @@
-# Zvux v1.6.0 — من assembly نقي إلى مترجم يترجم نفسه (x86-64، AArch64، WASM، PE، Mach-O) #
+# Zvux v1.7.0 — من assembly نقي إلى مترجم يترجم نفسه (x86-64، AArch64، WASM، PE، Mach-O) #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
 > الأقسام القديمة هنا بتوصف حالة كل مرحلة وقت ما اتكتبت. **الحالة الحالية**
-> في آخر قسم (M27–M32) وفي `ROADMAP_AR.md` و`CHANGELOG_AR.md`.
+> في آخر قسم (M27–M33) وفي `ROADMAP_AR.md` و`CHANGELOG_AR.md`.
 
 هذا المستودع يحتوي على **Stage-0 bootstrap compiler** مكتمل لـ M1–M6، ومعاه مترجم ثانٍ مكتوب بـ Zvux نفسه (`bootstrap/compiler.zx`) بيحقق الـ self-hosting.
 مكتوب بلغة تجميع x86-64 فقط، ويُجمَّع مباشرة إلى ملف ELF64 التنفيذي `build/zvux0`
@@ -34,6 +34,8 @@
 > M26: توحيد تشخيص الأخطاء + فحص فوضى حتمي (`make fuzz`) + tag `v1.5.0`.
 > M27–M29: نفس شكل الخطأ على الخمسة مترجمين + مؤشرات على ARM/WASM/Mach-O +
 > فوضى أوسع. M32: unary minus على كل الأهداف → `passed=89 failed=0`، tag `v1.6.0`.
+> M33: `alloc`/`alloc_zero` على ARM64/Mach-O وتوحيد newline في `print` للنصوص →
+> `passed=92 failed=0`، tag `v1.7.0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---

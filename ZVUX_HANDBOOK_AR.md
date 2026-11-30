@@ -318,7 +318,7 @@ let p = alloc_zero(16);
 print(*p)
 ```
 
-الـ arena بيزيد بس، مفيش `free`، وحجمه 8 MiB (`p_memsz = 0x800000` عند `0x800000`). تجاوزه مش مفحوص وقت التشغيل.
+الـ arena بيزيد بس، مفيش `free`. على x86 الحجم 8 MiB (`p_memsz = 0x800000`)، وعلى ARM64/Mach-O الحجم 1 MiB (منطقة BSS بعد الـ data، `p_memsz > p_filesz`). في WASM المساحة محدودة بـ 512 بايت لكل دالة جوه linear memory. تجاوز arena مش مفحوص وقت التشغيل.
 
 ### Result[T, E]
 
@@ -2467,7 +2467,7 @@ print(-2 * 3)     // -6
 ### 42.8) الحالة النهائية والأوامر
 
 ```bash
-make clean && make && make test              # passed=89 failed=0
+make clean && make && make test              # passed=92 failed=0
 make test-a64 && make test-wasm && make test-macos
 make fuzz FUZZ_N=80 FUZZ_SEED=20261130
 readelf -d build/zvux2 | grep 'no dynamic section'

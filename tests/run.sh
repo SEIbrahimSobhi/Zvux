@@ -320,7 +320,7 @@ expect_aarch64() {
 }
 
 expect_aarch64 m11_arm64 $'42\n245\n5\n0\n-28\n1\n0\n1\n1\n2\n0\n1\n2\n21\n5\n5\n10\n8'
-expect_aarch64 m12_arm64_data $'sum=60\nlen=3\n40\nsci: مرحبا'
+expect_aarch64 m12_arm64_data $'sum=\n60\nlen=\n3\n40\nsci: مرحبا'
 expect_aarch64 m16_arm64_fn $'42\n120\n10'
 expect_aarch64 m17_bounds $'20\n99'
 expect_aarch64 m18_for $'10\n60'
@@ -329,6 +329,8 @@ expect_ok m21_x86_64bit $'1099511627776\n1099511627781\n34359738368\n-1099511627
 expect_ok m24_struct $'10\n20\n33\n20\n53\n33\n22\n56' 0
 expect_aarch64 m24_struct $'10\n20\n33\n20\n53\n33\n22\n56'
 expect_aarch64 m28_ptr_arm $'41\n7\n1'
+expect_ok m33_alloc $'42\n7' 0
+expect_aarch64 m33_alloc $'42\n7'
 
 expect_wasm() {
     local log="build/m13_wasm.log" bin="build/m13_wasm.wasm"
@@ -519,6 +521,22 @@ check_macho() {
         pass=$((pass+1))
     else
         echo "FAIL m28_ptr_arm: bad Mach-O structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
+
+    local bin4="build/m33_alloc.macho"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-macho tests/m33_alloc.zx -o "$bin4" >>"$log" 2>&1; then
+        echo "FAIL m33_alloc: cannot compile Mach-O test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_macho.sh "$bin4" >>"$log" 2>&1; then
+        echo "PASS m33_alloc (Mach-O 64 ARM64, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m33_alloc: bad Mach-O structure"
         cat "$log"
         fail=$((fail+1))
     fi

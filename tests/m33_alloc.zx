@@ -1,0 +1,8 @@
+// M33: bump allocator is now available on every native backend.
+let p = alloc_zero(8);
+*p = 42
+print(*p)
+let q = alloc(4);
+*q = 7
+print(*q)
+exit(0)

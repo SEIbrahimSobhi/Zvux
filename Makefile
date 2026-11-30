@@ -54,11 +54,16 @@ build/m32_unary_minus.macho: build/zvux-macho tests/m32_unary_minus.zx
 	$(RUN) ./build/zvux-macho tests/m32_unary_minus.zx -o build/m32_unary_minus.macho
 	bash tests/check_macho.sh build/m32_unary_minus.macho
 
-test-macos: build/m19_macho.macho build/m24_struct.macho build/m28_ptr_arm.macho build/m32_unary_minus.macho
+build/m33_alloc.macho: build/zvux-macho tests/m33_alloc.zx
+	$(RUN) ./build/zvux-macho tests/m33_alloc.zx -o build/m33_alloc.macho
+	bash tests/check_macho.sh build/m33_alloc.macho
+
+test-macos: build/m19_macho.macho build/m24_struct.macho build/m28_ptr_arm.macho build/m32_unary_minus.macho build/m33_alloc.macho
 	bash tests/check_macho.sh build/m19_macho.macho
 	bash tests/check_macho.sh build/m24_struct.macho
 	bash tests/check_macho.sh build/m28_ptr_arm.macho
 	bash tests/check_macho.sh build/m32_unary_minus.macho
+	bash tests/check_macho.sh build/m33_alloc.macho
 
 build/m11_arm64.a64: build/zvux-arm64 tests/m11_arm64.zx
 	$(RUN) ./build/zvux-arm64 tests/m11_arm64.zx -o build/m11_arm64.a64
@@ -92,12 +97,17 @@ build/m32_unary_minus.a64: build/zvux-arm64 tests/m32_unary_minus.zx
 	$(RUN) ./build/zvux-arm64 tests/m32_unary_minus.zx -o build/m32_unary_minus.a64
 	chmod +x build/m32_unary_minus.a64
 
-test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64 build/m16_arm64_fn.a64 build/m17_bounds.a64 build/m28_ptr_arm.a64 build/m32_unary_minus.a64
+build/m33_alloc.a64: build/zvux-arm64 tests/m33_alloc.zx
+	$(RUN) ./build/zvux-arm64 tests/m33_alloc.zx -o build/m33_alloc.a64
+	chmod +x build/m33_alloc.a64
+
+test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64 build/m16_arm64_fn.a64 build/m17_bounds.a64 build/m28_ptr_arm.a64 build/m32_unary_minus.a64 build/m33_alloc.a64
 	qemu-aarch64-static build/m11_arm64.a64
 	qemu-aarch64-static build/m12_arm64_data.a64
 	qemu-aarch64-static build/m16_arm64_fn.a64
 	qemu-aarch64-static build/m28_ptr_arm.a64
 	qemu-aarch64-static build/m32_unary_minus.a64
+	qemu-aarch64-static build/m33_alloc.a64
 
 build/zvux-wasm: bootstrap/wasm.zx build/zvux0
 	mkdir -p build
