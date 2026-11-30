@@ -1017,7 +1017,7 @@ fn write_macho(ctx: i64) -> i64 {
     // LC_MAIN at 176: entry offset = code_off + start-label offset.
     put_le32(buf, 176, 0x80000028);
     put_le32(buf, 180, 24);
-    put_le64(buf, 184, code_off + get64(ctx, 224));
+    put_le64(buf, 184, code_off + get64(ctx, 232));
     put_le64(buf, 192, 0);
 
     i = 0;
@@ -1077,7 +1077,7 @@ fn main() -> i64 {
     put64(ctx, 208, alloc(65536));
     put64(ctx, 216, 0);
     put64(ctx, 220, new_label(ctx));
-    put64(ctx, 224, 0);
+    put64(ctx, 232, 0);
 
     let fd = open(infile, 0, 0);
     if (fd < 0) { die("cannot open input"); }
@@ -1096,7 +1096,7 @@ fn main() -> i64 {
     put64(ctx, 16, 0);
     emit32(ctx, 0xD14007FF);
     set_label(ctx, mainlab);
-    put64(ctx, 224, get32(get64(ctx, 112), mainlab * 4));
+    put64(ctx, 232, get32(get64(ctx, 112), mainlab * 4));
     while (tok(ctx, get64(ctx, 16), 0) != 0) {
         if (tok(ctx, get64(ctx, 16), 0) == 108) { skip_fn_decl(ctx); }
         else { parse_stmt(ctx); }

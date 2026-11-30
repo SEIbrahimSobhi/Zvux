@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ZVUX acceptance tests (M1-M20: x86-64, PE, self-host, AArch64, WASM).
+# ZVUX acceptance tests (M1-M21: x86-64, PE, self-host, AArch64, WASM).
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -320,6 +320,7 @@ expect_aarch64 m16_arm64_fn $'42\n120\n10'
 expect_aarch64 m17_bounds $'20\n99'
 expect_aarch64 m18_for $'10\n60'
 expect_aarch64 m20_bitwise $'8\n14\n6\n32\n16\n9'
+expect_ok m21_x86_64bit $'1099511627776\n1099511627781\n34359738368\n-1099511627776\n1048576\n2\n-5\n15' 0
 
 expect_wasm() {
     local log="build/m13_wasm.log" bin="build/m13_wasm.wasm"

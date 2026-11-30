@@ -1,4 +1,4 @@
-# ZVUX Milestone 5 build file (M1-M4 regressions included)
+# ZVUX build file (M1-M21 regressions included)
 # On x86-64 Kali: everything runs natively.
 # On other hosts (e.g. this ARM64 sandbox): qemu-user-static is used for tests.
 
@@ -13,7 +13,7 @@ N ?= 3
 
 .PHONY: all test test-a64 test-wasm test-macos bench bundle inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 inspect-m6 clean
 
-all: build/zvux0 build/zvux-arm64 build/zvux-wasm build/zvux-macho
+all: build/zvux0 build/zvux-arm64 build/zvux-wasm build/zvux-macho build/m21_x86_64bit
 
 build/zvux0: bootstrap/stage0.asm
 	mkdir -p build
@@ -22,6 +22,11 @@ build/zvux0: bootstrap/stage0.asm
 
 test: build/zvux0
 	bash tests/run.sh
+
+build/m21_x86_64bit: build/zvux0 tests/m21_x86_64bit.zx
+	mkdir -p build
+	$(RUN) ./build/zvux0 tests/m21_x86_64bit.zx -o build/m21_x86_64bit
+	chmod +x build/m21_x86_64bit
 
 build/zvux-arm64: bootstrap/arm64.zx build/zvux0
 	mkdir -p build

@@ -1,0 +1,11 @@
+// M21: full-width 64-bit arithmetic and shifts on the x86 target.
+print(1 << 40)
+print((1 << 40) + 5)
+let big = 1 << 35
+print(big)
+print(0 - (1 << 40))
+print((1 << 40) / 1048576)
+print((1 << 40) % 7) // 2
+print(~5 + 1)
+print(255 & 15)
+exit(0)

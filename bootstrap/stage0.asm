@@ -2708,7 +2708,8 @@ parse_print:
     call parse_expr
     mov rax, TK_RPAREN
     call expect
-    EB 0x89                             ; mov edi,eax (pointer or integer)
+    EB 0x48                             ; mov rdi,rax (full 64-bit value)
+    EB 0x89
     EB 0xC7
     cmp qword [r15+G_EXPR_TYPE], TY_STR
     jne .print_int
@@ -2785,11 +2786,14 @@ parse_expr:
     call parse_expr
     pop r12                             ; restore this level's min precedence
     push r12
+    EB 0x48                             ; mov rdx,rax
     EB 0x89                             ; mov edx,eax
     EB 0xC2
     EB 0x58                             ; pop rax
+    EB 0x48                             ; mov rcx,rdx
     EB 0x89                             ; mov ecx,edx
     EB 0xD1
+    EB 0x48                             ; add rax,rcx (64-bit)
     EB 0x01                             ; add eax,ecx
     EB 0xC8
     jmp .ploop
@@ -2802,11 +2806,14 @@ parse_expr:
     call parse_expr
     pop r12                             ; restore this level's min precedence
     push r12
+    EB 0x48                             ; mov rdx,rax
     EB 0x89
     EB 0xC2
     EB 0x58
+    EB 0x48                             ; mov rcx,rdx
     EB 0x89
     EB 0xD1
+    EB 0x48                             ; sub rax,rcx (64-bit)
     EB 0x29                             ; sub eax,ecx
     EB 0xC8
     jmp .ploop
@@ -2819,12 +2826,15 @@ parse_expr:
     call parse_expr
     pop r12                             ; restore this level's min precedence
     push r12
+    EB 0x48                             ; mov rdx,rax
     EB 0x89
     EB 0xC2
     EB 0x58
+    EB 0x48                             ; mov rcx,rdx
     EB 0x89
     EB 0xD1
-    EB 0x0F                             ; imul eax,ecx
+    EB 0x48
+    EB 0x0F
     EB 0xAF
     EB 0xC1
     jmp .ploop
@@ -2842,8 +2852,10 @@ parse_expr:
     EB 0x58
     EB 0x89
     EB 0xD1
-    EB 0x99                             ; cdq
-    EB 0xF7                             ; idiv ecx
+    EB 0x48
+    EB 0x99
+    EB 0x48
+    EB 0xF7
     EB 0xF9
     jmp .ploop
 .pct:
@@ -2860,9 +2872,12 @@ parse_expr:
     EB 0x58
     EB 0x89
     EB 0xD1
-    EB 0x99                             ; cdq
-    EB 0xF7                             ; idiv ecx
+    EB 0x48
+    EB 0x99
+    EB 0x48
+    EB 0xF7
     EB 0xF9
+    EB 0x48
     EB 0x89                             ; mov eax,edx
     EB 0xD0
     jmp .ploop
@@ -2876,11 +2891,14 @@ parse_expr:
     call parse_expr
     pop r12
     push r12
+    EB 0x48                             ; mov rdx,rax
     EB 0x89
     EB 0xC2
     EB 0x58
+    EB 0x48                             ; mov rcx,rdx
     EB 0x89
     EB 0xD1
+    EB 0x48                             ; or rax,rcx (64-bit)
     EB 0x09                             ; or eax,ecx
     EB 0xC8
     jmp .ploop
@@ -2893,11 +2911,14 @@ parse_expr:
     call parse_expr
     pop r12
     push r12
+    EB 0x48                             ; mov rdx,rax
     EB 0x89
     EB 0xC2
     EB 0x58
+    EB 0x48                             ; mov rcx,rdx
     EB 0x89
     EB 0xD1
+    EB 0x48                             ; xor rax,rcx (64-bit)
     EB 0x31                             ; xor eax,ecx
     EB 0xC8
     jmp .ploop
@@ -2910,11 +2931,14 @@ parse_expr:
     call parse_expr
     pop r12
     push r12
+    EB 0x48                             ; mov rdx,rax
     EB 0x89
     EB 0xC2
     EB 0x58
+    EB 0x48                             ; mov rcx,rdx
     EB 0x89
     EB 0xD1
+    EB 0x48                             ; and rax,rcx (64-bit)
     EB 0x21                             ; and eax,ecx
     EB 0xC8
     jmp .ploop
@@ -2927,12 +2951,15 @@ parse_expr:
     call parse_expr
     pop r12
     push r12
+    EB 0x48                             ; mov rdx,rax (full 64-bit rhs)
     EB 0x89
     EB 0xC2
     EB 0x58
+    EB 0x48                             ; mov rcx,rdx
     EB 0x89
-    EB 0xD1                             ; ecx = shift count
-    EB 0xD3                             ; shl eax,cl
+    EB 0xD1
+    EB 0x48                             ; shl rax,cl
+    EB 0xD3
     EB 0xE0
     jmp .ploop
 .bit_shr:
@@ -2944,12 +2971,15 @@ parse_expr:
     call parse_expr
     pop r12
     push r12
+    EB 0x48                             ; mov rdx,rax (full 64-bit rhs)
     EB 0x89
     EB 0xC2
     EB 0x58
+    EB 0x48                             ; mov rcx,rdx
     EB 0x89
-    EB 0xD1                             ; ecx = shift count
-    EB 0xD3                             ; sar eax,cl
+    EB 0xD1
+    EB 0x48                             ; sar rax,cl
+    EB 0xD3
     EB 0xF8
     jmp .ploop
 
@@ -3260,7 +3290,8 @@ parse_primary:
     mov r12d, 7
     call parse_expr
     pop r12
-    EB 0xF7                             ; not eax
+    EB 0x48                             ; not rax
+    EB 0xF7
     EB 0xD0
     call set_int_type
     ret
@@ -4090,8 +4121,7 @@ parse_primary:
     EB 0x48                             ; mov [rax],rdx
     EB 0x89
     EB 0x10
-    EB 0x48                             ; mov rax,rdx
-    EB 0x89
+    EB 0x89                             ; mov eax,edx
     EB 0xD0
     mov qword [r15+G_EXPR_TYPE], TY_PTR
     mov qword [r15+G_EXPR_AUX], TY_INT
@@ -4681,9 +4711,9 @@ emit_print_routine:
     EB 0x83
     EB 0xEC
     EB 0x40                             ; sub rsp,64
-    EB 0x41
+    EB 0x49
     EB 0x89
-    EB 0xF8                             ; mov r8d,edi
+    EB 0xF8                             ; mov r8,rdi
     EB 0x48
     EB 0x8D
     EB 0x75
@@ -4702,21 +4732,21 @@ emit_print_routine:
     EB 0x45
     EB 0x31
     EB 0xDB                             ; xor r11d,r11d (sign flag = 0)
-    EB 0x45
+    EB 0x4D
     EB 0x85
-    EB 0xC0                             ; test r8d,r8d
+    EB 0xC0                             ; test r8,r8
     JCC_LABEL 0x89, LBL_SIGN_DONE       ; jns sign_done
     EB 0x41
     EB 0xB3
     EB 0x01                             ; mov r11b,1
-    EB 0x41
+    EB 0x49
     EB 0xF7
-    EB 0xD8                             ; neg r8d
+    EB 0xD8                             ; neg r8
     mov rax, LBL_SIGN_DONE
     call set_label
-    EB 0x45
+    EB 0x4D
     EB 0x85
-    EB 0xC0                             ; test r8d,r8d
+    EB 0xC0                             ; test r8,r8
     JCC_LABEL 0x85, LBL_LOOP            ; jnz loop
     EB 0x41
     EB 0xC6
@@ -4731,22 +4761,26 @@ emit_print_routine:
     JMP_LABEL LBL_DONE
     mov rax, LBL_LOOP
     call set_label
-    EB 0x45
+    EB 0x4D
     EB 0x85
-    EB 0xC0                             ; test r8d,r8d
+    EB 0xC0                             ; test r8,r8
     JCC_LABEL 0x84, LBL_DONE            ; je done
-    EB 0x44
+    EB 0x4C                             ; mov rax,r8
     EB 0x89
-    EB 0xC0                             ; mov eax,r8d
+    EB 0xC0
+    EB 0x48                             ; xor rdx,rdx
     EB 0x31
-    EB 0xD2                             ; xor edx,edx
-    EB 0xB9
-    E4 10                               ; mov ecx,10
+    EB 0xD2
+    EB 0x48                             ; mov rcx,10
+    EB 0xC7
+    EB 0xC1
+    E4 10
+    EB 0x48                             ; div rcx
     EB 0xF7
-    EB 0xF1                             ; div ecx
-    EB 0x41
+    EB 0xF1
+    EB 0x49                             ; mov r8,rax
     EB 0x89
-    EB 0xC0                             ; mov r8d,eax
+    EB 0xC0
     EB 0x80
     EB 0xC2
     EB 0x30                             ; add dl,48
