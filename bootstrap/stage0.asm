@@ -2173,7 +2173,15 @@ parse_assign:
     call lookup_entry
     cmp rax, -1
     je .unknown
-    mov rax, [rax+8]
+    mov r8, rax                         ; keep the symbol record
+    ; Refresh the symbol's type/length from the expression just parsed.
+    ; Without this, reassigning a shorter string kept the old length and
+    ; reassigning a longer one printed only the old number of bytes.
+    mov rax, [r15+G_EXPR_TYPE]
+    mov [r8+16], rax
+    mov rax, [r15+G_EXPR_AUX]
+    mov [r8+24], rax
+    mov rax, [r8+8]
     call emit_store_eax_disp32
     ret
 
@@ -3211,6 +3219,8 @@ parse_primary:
     je .amp
     cmp rax, TK_TILDE
     je .tilde
+    cmp rax, TK_MINUS
+    je .neg
     cmp rax, TK_STAR
     je .star
     cmp rax, TK_LBRACKET
@@ -3299,6 +3309,17 @@ parse_primary:
     EB 0x48                             ; not rax
     EB 0xF7
     EB 0xD0
+    call set_int_type
+    ret
+.neg:
+    push r12
+    call next_tok
+    mov r12d, 7
+    call parse_expr
+    pop r12
+    EB 0x48                             ; neg rax
+    EB 0xF7
+    EB 0xD8
     call set_int_type
     ret
 .amp:

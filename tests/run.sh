@@ -94,6 +94,7 @@ expect_ok m1_arith      '17'      0
 expect_ok m1_ops        $'1\n-5'  2
 expect_ok m1_precedence $'13\n20\n11' 0
 expect_ok m1_negative   $'-42\n-1' 0
+expect_ok m32_unary_minus $'-42\n-5\n5\n3\n-5\n-6\n7' 0
 expect_ok m1_div        $'14\n2'  0
 expect_error m1_error_unknown 'unknown variable'
 
@@ -276,6 +277,10 @@ expect_ok_selfhost() {
 expect_ok_selfhost m10_unary_self $'1\n-5\n1\n2' 0
 expect_ok_selfhost m10_unicode_self $'41\n0' 0
 expect_ok_selfhost m10_no_semi $'10\n1' 0
+expect_ok_selfhost m7_shortcircuit $'0\n1\n99\n1\n99\n1\n0\n1' 0
+expect_ok m27_string_var $'abc\nXY\nLONGER\nLONGER' 0
+expect_ok_selfhost m27_string_var $'abc\nXY\nLONGER\nLONGER' 0
+expect_ok_selfhost m32_unary_minus $'-42\n-5\n5\n3\n-5\n-6\n7' 0
 
 expect_aarch64() {
     local name="$1" expected="$2"
@@ -323,6 +328,7 @@ expect_aarch64 m20_bitwise $'8\n14\n6\n32\n16\n9'
 expect_ok m21_x86_64bit $'1099511627776\n1099511627781\n34359738368\n-1099511627776\n1048576\n2\n-5\n15' 0
 expect_ok m24_struct $'10\n20\n33\n20\n53\n33\n22\n56' 0
 expect_aarch64 m24_struct $'10\n20\n33\n20\n53\n33\n22\n56'
+expect_aarch64 m28_ptr_arm $'41\n7\n1'
 
 expect_wasm() {
     local log="build/m13_wasm.log" bin="build/m13_wasm.wasm"
@@ -442,6 +448,22 @@ expect_wasm() {
         cat "$log"
         fail=$((fail+1))
     fi
+
+    local bin8="build/m28_ptr_wasm.wasm"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-wasm tests/m28_ptr_wasm.zx -o "$bin8" >>"$log" 2>&1; then
+        echo "FAIL m28_ptr_wasm: cannot compile test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_wasm.sh "$bin8" >>"$log" 2>&1; then
+        echo "PASS m28_ptr_wasm (pointers + arena, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m28_ptr_wasm: bad module structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
 }
 
 expect_wasm
@@ -484,9 +506,58 @@ check_macho() {
         cat "$log"
         fail=$((fail+1))
     fi
+
+    local bin3="build/m28_ptr_arm.macho"
+    if ! timeout 60 "${RUN[@]}" ./build/zvux-macho tests/m28_ptr_arm.zx -o "$bin3" >>"$log" 2>&1; then
+        echo "FAIL m28_ptr_arm: cannot compile Mach-O test"
+        cat "$log"
+        fail=$((fail+1))
+        return
+    fi
+    if bash tests/check_macho.sh "$bin3" >>"$log" 2>&1; then
+        echo "PASS m28_ptr_arm (Mach-O 64 ARM64, structural check)"
+        pass=$((pass+1))
+    else
+        echo "FAIL m28_ptr_arm: bad Mach-O structure"
+        cat "$log"
+        fail=$((fail+1))
+    fi
 }
 
 check_macho
+
+check_diagnostics() {
+    local log="build/m27_diag.log"
+    local i
+    for i in arm64 wasm macho; do
+        if ! timeout 60 "${RUN[@]}" ./build/zvux0 "bootstrap/${i}.zx" -o "build/zvux-${i}" >"$log" 2>&1; then
+            echo "FAIL diagnostics: cannot build zvux-${i}"
+            cat "$log"
+            fail=$((fail+1))
+            return
+        fi
+    done
+    local name compiler
+    for name in stage0 selfhost arm64 wasm macho; do
+        case "$name" in
+            stage0)   compiler=./build/zvux0 ;;
+            selfhost) compiler=./build/zvux2 ;;
+            *)        compiler="./build/zvux-${name}" ;;
+        esac
+        timeout 60 "${RUN[@]}" "$compiler" tests/m27_diag.zx -o "build/m27_diag_${name}.bin" >"$log" 2>&1
+        local rc=$?
+        if [ "$rc" -ne 0 ] && grep -Fq 'error at line 4:7 unknown variable' "$log"; then
+            echo "PASS $name diagnostics -> error at line 4:7 unknown variable"
+            pass=$((pass+1))
+        else
+            echo "FAIL $name diagnostics -> expected 'error at line 4:7 unknown variable' (rc=$rc)"
+            cat "$log"
+            fail=$((fail+1))
+        fi
+    done
+}
+
+check_diagnostics
 
 echo "----"
 echo "passed=$pass failed=$fail"

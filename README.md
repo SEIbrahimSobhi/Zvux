@@ -1,9 +1,9 @@
-# Zvux v1.5.0 — من assembly نقي إلى مترجم يترجم نفسه (x86-64، AArch64، WASM، PE، Mach-O) #
+# Zvux v1.6.0 — من assembly نقي إلى مترجم يترجم نفسه (x86-64، AArch64، WASM، PE، Mach-O) #
 
 لغة **Zvux** (الامتداد `.zx`) — تصميم وتنفيذ إبراهيم صبحي (Hacker Z24).
 
 > الأقسام القديمة هنا بتوصف حالة كل مرحلة وقت ما اتكتبت. **الحالة الحالية**
-> في آخر قسم (M24/M25) وفي `ROADMAP_AR.md` و`CHANGELOG_AR.md`.
+> في آخر قسم (M27–M32) وفي `ROADMAP_AR.md` و`CHANGELOG_AR.md`.
 
 هذا المستودع يحتوي على **Stage-0 bootstrap compiler** مكتمل لـ M1–M6، ومعاه مترجم ثانٍ مكتوب بـ Zvux نفسه (`bootstrap/compiler.zx`) بيحقق الـ self-hosting.
 مكتوب بلغة تجميع x86-64 فقط، ويُجمَّع مباشرة إلى ملف ELF64 التنفيذي `build/zvux0`
@@ -32,6 +32,8 @@
 > M24: structs بحقول `i64` على ARM/WASM/Mach-O → `passed=76 failed=0`.
 > M25: `LICENSE` + CI + `CHANGELOG_AR.md` + `tools/install.sh` + tag `v1.4.0`.
 > M26: توحيد تشخيص الأخطاء + فحص فوضى حتمي (`make fuzz`) + tag `v1.5.0`.
+> M27–M29: نفس شكل الخطأ على الخمسة مترجمين + مؤشرات على ARM/WASM/Mach-O +
+> فوضى أوسع. M32: unary minus على كل الأهداف → `passed=89 failed=0`، tag `v1.6.0`.
 > **الدليل العربي الموحّد:** افتح `ZVUX_HANDBOOK_AR.md` — فيه كل حاجة من التثبيت لحد التشغيل على جهازك.
 
 ---
@@ -2090,3 +2092,36 @@ make test && make fuzz
 - **baseline الأداء تحت qemu:** `bench_fib 0.032 ms`، `bench_loop 0.028 ms`،
   `bench_array 0.036 ms`. تقليل syscalls في `print` اتأجّل عن قصد لأن قياس qemu
   مش موثوق وتغيير الـ runtime المولّد هيخطر الثبات؛ محتاج قياس على جهازك أول.
+
+---
+
+## 54) Milestones 27–29 + 32: الحالة الحالية (v1.6.0)
+
+- **M27 — خطأ واحد، خمسة مترجمين:** `error at line L:C <msg>` بقى هو الشكل في
+  Stage-0 والمترجم الذاتي وARM64 وWASM وMach-O. `tests/m27_diag.zx` بيطابق
+  النص على الخمسة.
+- **خللان كامنان اتصلحوا:** طول المتغيّر النصي في المترجم الذاتي (`set_strlen` /
+  `get_strlen`)، وإعادة تعيين النص في Stage-0 (`parse_assign`). كمان `&&`/`||`
+  في المترجم الذاتي كان بيطلع نتيجة معكوسة بسبب `setz` بدل `setnz`؛ اتصحّح،
+  و`tests/m7_shortcircuit.zx` بيتشغّل على `zvux0` و`zvux1` و`zvux2` و`zvux3`.
+- **M28 — مؤشرات على كل الأهداف:** `&x` و`*p` و`*p = v` و`null` و`alloc` و
+  `alloc_zero` شغالين على ARM64 وMach-O وWASM. في WASM المتغيّرات العددية
+  اتعمل لها mirror في linear memory عند `16384 + slot*8` مع bump allocator
+  جوه الكود المولّد؛ البرنامج الناتج لسه zero-dependency ومفيش JS glue.
+- **M29 — فوضى أوسع:** 15 شكل تعبير و17 شكل جسم، منها short-circuit وتأثيرات
+  جانبية ونصوص ودوال. خمسة seeds × 80 حالة كلها `failed=0`.
+- **M32 — unary minus:** `-42` و`-x` و`-(a+b)` بقوا مدعومين في x86 والمترجم
+  الذاتي زي ARM/WASM. `tests/m32_unary_minus.zx` بيطلع نفس السبع قيم على
+  الخمسة أهداف.
+- **تحقّق WASM فعلي:** مضيف WebAssembly محلي (Node للاختبار بس، مش تبعية) شغّل
+  كل اختبارات WASM؛ المخرجات مطابقة لـ x86.
+- الإجمالي النهائي: `make clean && make && make test` → `passed=89 failed=0`؛
+  `make test-a64 && make test-wasm && make test-macos` كلهم ناجحين؛
+  `readelf -d build/zvux2` → `There is no dynamic section in this file.`
+  ونقطة الثبات `zvux2 == zvux3` سليمة.
+
+```bash
+make clean && make && make test
+make test-a64 && make test-wasm && make test-macos
+make fuzz FUZZ_N=80 FUZZ_SEED=20261130
+```

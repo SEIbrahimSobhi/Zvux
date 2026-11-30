@@ -46,9 +46,19 @@ build/m24_struct.macho: build/zvux-macho tests/m24_struct.zx
 	$(RUN) ./build/zvux-macho tests/m24_struct.zx -o build/m24_struct.macho
 	bash tests/check_macho.sh build/m24_struct.macho
 
-test-macos: build/m19_macho.macho build/m24_struct.macho
+build/m28_ptr_arm.macho: build/zvux-macho tests/m28_ptr_arm.zx
+	$(RUN) ./build/zvux-macho tests/m28_ptr_arm.zx -o build/m28_ptr_arm.macho
+	bash tests/check_macho.sh build/m28_ptr_arm.macho
+
+build/m32_unary_minus.macho: build/zvux-macho tests/m32_unary_minus.zx
+	$(RUN) ./build/zvux-macho tests/m32_unary_minus.zx -o build/m32_unary_minus.macho
+	bash tests/check_macho.sh build/m32_unary_minus.macho
+
+test-macos: build/m19_macho.macho build/m24_struct.macho build/m28_ptr_arm.macho build/m32_unary_minus.macho
 	bash tests/check_macho.sh build/m19_macho.macho
 	bash tests/check_macho.sh build/m24_struct.macho
+	bash tests/check_macho.sh build/m28_ptr_arm.macho
+	bash tests/check_macho.sh build/m32_unary_minus.macho
 
 build/m11_arm64.a64: build/zvux-arm64 tests/m11_arm64.zx
 	$(RUN) ./build/zvux-arm64 tests/m11_arm64.zx -o build/m11_arm64.a64
@@ -74,10 +84,20 @@ build/m20_bitwise.a64: build/zvux-arm64 tests/m20_bitwise.zx
 	$(RUN) ./build/zvux-arm64 tests/m20_bitwise.zx -o build/m20_bitwise.a64
 	chmod +x build/m20_bitwise.a64
 
-test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64 build/m16_arm64_fn.a64 build/m17_bounds.a64
+build/m28_ptr_arm.a64: build/zvux-arm64 tests/m28_ptr_arm.zx
+	$(RUN) ./build/zvux-arm64 tests/m28_ptr_arm.zx -o build/m28_ptr_arm.a64
+	chmod +x build/m28_ptr_arm.a64
+
+build/m32_unary_minus.a64: build/zvux-arm64 tests/m32_unary_minus.zx
+	$(RUN) ./build/zvux-arm64 tests/m32_unary_minus.zx -o build/m32_unary_minus.a64
+	chmod +x build/m32_unary_minus.a64
+
+test-a64: build/m11_arm64.a64 build/m12_arm64_data.a64 build/m16_arm64_fn.a64 build/m17_bounds.a64 build/m28_ptr_arm.a64 build/m32_unary_minus.a64
 	qemu-aarch64-static build/m11_arm64.a64
 	qemu-aarch64-static build/m12_arm64_data.a64
 	qemu-aarch64-static build/m16_arm64_fn.a64
+	qemu-aarch64-static build/m28_ptr_arm.a64
+	qemu-aarch64-static build/m32_unary_minus.a64
 
 build/zvux-wasm: bootstrap/wasm.zx build/zvux0
 	mkdir -p build
@@ -105,7 +125,13 @@ build/m20_bitwise.wasm: build/zvux-wasm tests/m20_bitwise.zx
 build/m24_struct.wasm: build/zvux-wasm tests/m24_struct.zx
 	$(RUN) ./build/zvux-wasm tests/m24_struct.zx -o build/m24_struct.wasm
 
-test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm build/m18_for.wasm build/m20_bitwise.wasm build/m24_struct.wasm
+build/m28_ptr_wasm.wasm: build/zvux-wasm tests/m28_ptr_wasm.zx
+	$(RUN) ./build/zvux-wasm tests/m28_ptr_wasm.zx -o build/m28_ptr_wasm.wasm
+
+build/m32_unary_minus.wasm: build/zvux-wasm tests/m32_unary_minus.zx
+	$(RUN) ./build/zvux-wasm tests/m32_unary_minus.zx -o build/m32_unary_minus.wasm
+
+test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm build/m17_bounds.wasm build/m18_for.wasm build/m20_bitwise.wasm build/m24_struct.wasm build/m28_ptr_wasm.wasm build/m32_unary_minus.wasm
 	bash tests/check_wasm.sh build/m13_wasm.wasm
 	bash tests/check_wasm.sh build/m14_wasm_data.wasm
 	bash tests/check_wasm.sh build/m15_wasm_fn.wasm
@@ -113,6 +139,8 @@ test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm b
 	bash tests/check_wasm.sh build/m18_for.wasm
 	bash tests/check_wasm.sh build/m20_bitwise.wasm
 	bash tests/check_wasm.sh build/m24_struct.wasm
+	bash tests/check_wasm.sh build/m28_ptr_wasm.wasm
+	bash tests/check_wasm.sh build/m32_unary_minus.wasm
 
 # M26: deterministic differential fuzz (stage0 vs self-host). Requires zvux2,
 # which `make test` builds through the self-host fixed-point check.

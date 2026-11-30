@@ -785,17 +785,49 @@ fn parse_call_args(ctx: i64) -> i64 {
     return n;
 }
 
+// A string kept in a local slot still knows its byte length, so print()
+// can emit a string write instead of printing the raw pointer.
+fn set_strlen(ctx: i64, slot: i64, n: i64) -> i64 {
+    if (slot < 64) { put32(ctx, 400 + slot * 4, n); }
+    return 0;
+}
+
+fn get_strlen(ctx: i64, slot: i64) -> i64 {
+    if (slot < 64) { return get32(ctx, 400 + slot * 4); }
+    return 0;
+}
+
 fn parse_expr(ctx: i64, minprec: i64) -> i64 {
     parse_primary(ctx);
     let p = prec(tok(ctx, get32(ctx, 4), 0));
     while (p >= minprec) {
         let op = tok(ctx, get32(ctx, 4), 0);
         advance(ctx);
-        emit8(ctx, 80);
-        parse_expr(ctx, p + 1);
-        if (op >= 17) {
-            if (op <= 22) { emit_cmp(ctx, op); } else { emit_arith(ctx, op); }
-        } else { emit_arith(ctx, op); }
+        if (op == 23 || op == 24) {
+            // && (23) skips the RHS when the LHS is zero; || (24) skips it
+            // when the LHS is non-zero. The RHS is emitted inline but jumped
+            // over at run time, so calls and divisions there stay untouched.
+            let shortcut = 0;
+            if (op == 24) { shortcut = 1; }
+            emit8(ctx, 133); emit8(ctx, 192);       // test eax,eax
+            emit8(ctx, 15);
+            if (op == 23) { emit8(ctx, 132); } else { emit8(ctx, 133); }
+            let skip = new_patch(ctx, 0);
+            parse_expr(ctx, p + 1);
+            emit8(ctx, 133); emit8(ctx, 192);       // test rhs
+            emit8(ctx, 15); emit8(ctx, 149); emit8(ctx, 192); // setnz al
+            emit8(ctx, 15); emit8(ctx, 182); emit8(ctx, 192); // movzx eax,al
+            emit8(ctx, 233); let finish = new_patch(ctx, 0);
+            patch_here(ctx, skip);
+            emit8(ctx, 184); emit32(ctx, shortcut); // mov eax,0/1
+            patch_here(ctx, finish);
+        } else {
+            emit8(ctx, 80);
+            parse_expr(ctx, p + 1);
+            if (op >= 17) {
+                if (op <= 22) { emit_cmp(ctx, op); } else { emit_arith(ctx, op); }
+            } else { emit_arith(ctx, op); }
+        }
         put32(ctx, 104, 0);
         p = prec(tok(ctx, get32(ctx, 4), 0));
     }
@@ -852,6 +884,13 @@ fn parse_primary(ctx: i64) -> i64 {
         put32(ctx, 104, 0);
         return 0;
     }
+    if (k == 12) {
+        advance(ctx);
+        parse_expr(ctx, 7);
+        emit8(ctx, 72); emit8(ctx, 247); emit8(ctx, 216);  // neg rax
+        put32(ctx, 104, 0);
+        return 0;
+    }
     if (k == 25) {
         advance(ctx);
         parse_expr(ctx, 7);
@@ -894,7 +933,7 @@ fn parse_primary(ctx: i64) -> i64 {
             die_at(ctx, tidx, "unknown variable");
         }
         emit_slot(ctx, slot, 0);
-        put32(ctx, 104, 0);
+        put32(ctx, 104, get_strlen(ctx, slot));
         return 0;
     }
     die(ctx, "expected expression");
@@ -948,9 +987,11 @@ fn parse_stmt(ctx: i64) -> i64 {
         expect(ctx, 2);
         expect(ctx, 16);
         parse_expr(ctx, 1);
+        let slen = get32(ctx, 104);
         expect(ctx, 8);
         let slot = local(ctx, name, 1);
         emit_slot(ctx, slot, 1);
+        set_strlen(ctx, slot, slen);
         return 0;
     }
     if (k == 2) {
@@ -959,12 +1000,14 @@ fn parse_stmt(ctx: i64) -> i64 {
             advance(ctx);
             advance(ctx);
             parse_expr(ctx, 1);
+            let slen = get32(ctx, 104);
             expect(ctx, 8);
             let slot = local(ctx, name, 0);
             if (slot == 0 - 1) {
                 die(ctx, "unknown variable");
             }
             emit_slot(ctx, slot, 1);
+            set_strlen(ctx, slot, slen);
             return 0;
         }
         parse_expr(ctx, 1);
@@ -1314,15 +1357,15 @@ fn write_elf(ctx: i64) -> i64 {
 }
 
 fn main() -> i64 {
-    let ctx = alloc(512);
-    put32(ctx, 300, 1);
-    put32(ctx, 304, 1);
-    put32(ctx, 308, 0);
+    let ctx = alloc(1024);
     let i = 0;
-    while (i < 64) {
+    while (i < 256) {
         put32(ctx, i * 4, 0);
         i = i + 1;
     }
+    put32(ctx, 300, 1);
+    put32(ctx, 304, 1);
+    put32(ctx, 308, 0);
     let out = "a.out";
     let infile = 0;
     i = 1;

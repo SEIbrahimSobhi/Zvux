@@ -1,0 +1,12 @@
+// M27: a string stored in a variable keeps its length across reassignment.
+// Written in the self-host dialect (explicit semicolons) so both compilers
+// can consume the same file.
+let s = "abc";
+print(s);
+s = "XY";
+print(s);
+s = "LONGER";
+print(s);
+let t = s;
+print(t);
+exit(0);

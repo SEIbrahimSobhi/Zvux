@@ -1,0 +1,22 @@
+// M28: pointers and the arena allocator on the WASM backend.
+fn bump(p: i64) -> i64 {
+    *p = *p + 1;
+    return *p;
+}
+let x = 41;
+let p = &x;
+print(*p);
+*p = 7;
+print(x);
+let q = alloc_zero(8);
+*q = 42;
+print(*q);
+let r = alloc(8);
+*r = 9;
+print(*r);
+let y = 5;
+print(bump(&y));
+print(y);
+let n = null;
+if (n == null) { print(1); } else { print(0); }
+exit(0);

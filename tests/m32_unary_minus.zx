@@ -1,0 +1,10 @@
+// M32: unary minus on all backends (x86, self-host, ARM64, WASM, Mach-O).
+print(-42)
+let x = -5
+print(x)
+print(-x)
+print(0 - -3)
+print(-(2 + 3))
+print(-2 * 3)
+print(-(-7))
+exit(0)

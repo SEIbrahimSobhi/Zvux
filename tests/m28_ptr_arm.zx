@@ -1,0 +1,10 @@
+// M28: stack pointers on the ARM-family backends.
+// The same shape as tests/m3_ptr.zx, plus the null literal.
+let x = 41;
+let p = &x;
+print(*p);
+*p = 7;
+print(x);
+let n = null;
+if (n == null) { print(1); } else { print(0); }
+exit(0);

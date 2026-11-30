@@ -1,0 +1,5 @@
+// M27: every backend must report the same line:col and message.
+let x = 1;
+let y = 2;
+print(zzz)
+exit(0)
