@@ -21,7 +21,7 @@ Zvux لغة برمجة صغيرة سريعة، هدفها إن البرنامج 
 | Web | wasm32 + WASI | نواة + نصوص + مصفوفات + دوال + structs |
 | macOS ARM64 | Mach-O 64 | هيكلياً (التشغيل لسه محتاج تجربة منك على Mac) + structs |
 
-الاختبارات: `passed=76 failed=0` (الإصدار `v1.4.0`). الدليل ده بيشمل structs على كل الأهداف من M24.
+الاختبارات: `passed=76 failed=0` (الإصدار `v1.5.0`). وفحص الفوضى: `make fuzz`. الدليل ده بيشمل structs على كل الأهداف من M24.
 
 ---
 
@@ -264,5 +264,5 @@ make examples
 
 ---
 
-**الخلاصة:** نزّل → `make clean && make && make test` → لو `passed=76 failed=0`
+**الخلاصة:** نزّل → `make clean && make && make test && make fuzz` → لو `passed=76 failed=0`
 يبقى تقدر تبدأ تكتب `hello.zx` وتشغّله بالأوامر فوق. وأنا معاك في أي خطوة.

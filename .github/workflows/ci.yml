@@ -24,6 +24,8 @@ jobs:
         run: |
           make build/m5_pe.exe
           bash tests/check_pe.sh build/m5_pe.exe
+      - name: Differential fuzz + unified diagnostics
+        run: make fuzz FUZZ_N=60
       - name: Static linking check
         run: |
           test -f build/zvux2

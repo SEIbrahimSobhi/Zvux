@@ -86,7 +86,9 @@ make test
 passed=76 failed=0
 ```
 
-> الإصدار الحالي `v1.4.0`: struct بحقول `i64` شغال على x86/AArch64/WASM/Mach-O.
+> الإصدار الحالي `v1.5.0`: struct بحقول `i64` شغال على x86/AArch64/WASM/Mach-O،
+> وأخطاء المترجم الذاتي مطابقة لـStage-0 في السطر والعمود والرسالة.
+> فحص الفوضى: `make fuzz` (Bash فقط، حتمي بالـ seed).
 > شوف `CHANGELOG_AR.md` للتفاصيل.
 
 لو شفت `passed=76 failed=0` يبقى كل حاجة تمام.

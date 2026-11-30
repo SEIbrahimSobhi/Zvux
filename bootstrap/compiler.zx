@@ -62,11 +62,79 @@ fn strlen(p: i64) -> i64 {
     return n;
 }
 
-fn die(msg: i64) -> i64 {
+// Write an unsigned decimal integer without printf/libc.
+fn write_num(fd: i64, v: i64) -> i64 {
+    let buf = alloc(32);
+    let n = 0;
+    let x = v;
+    if (x < 0) {
+        put8(buf, 0, 45);
+        n = 1;
+        x = 0 - x;
+    }
+    let first = n;
+    while (x > 0) {
+        put8(buf, n, 48 + x % 10);
+        n = n + 1;
+        x = x / 10;
+    }
+    let i = first;
+    let j = n - 1;
+    while (i < j) {
+        let t = get8(buf, i);
+        put8(buf, i, get8(buf, j));
+        put8(buf, j, t);
+        i = i + 1;
+        j = j - 1;
+    }
+    if (n == 0) {
+        put8(buf, 0, 48);
+        n = 1;
+    }
+    write(fd, buf, n);
+    return 0;
+}
+
+// Same diagnostic shape as stage0: prefix + line:col + message.
+fn die_msg(line: i64, col: i64, msg: i64) -> i64 {
+    write(2, "zvux: error at line ", strlen("zvux: error at line "));
+    write_num(2, line);
+    write(2, ":", 1);
+    write_num(2, col);
+    write(2, " ", 1);
     write(2, msg, strlen(msg));
     write(2, "\n", 1);
     exit(1);
     return 0;
+}
+
+fn die(ctx: i64, msg: i64) -> i64 {
+    return die_at(ctx, get32(ctx, 4), msg);
+}
+
+fn die_at(ctx: i64, idx: i64, msg: i64) -> i64 {
+    let at = tok(ctx, idx, 3);
+    let line = at / 100000;
+    let col = at - line * 100000;
+    return die_msg(line, col, msg);
+}
+
+// Lexer errors have no token yet: locate the raw source offset instead.
+fn die_pos(ctx: i64, pos: i64, msg: i64) -> i64 {
+    let src = get32(ctx, 44);
+    let line = 1;
+    let col = 1;
+    let i = 0;
+    while (i < pos) {
+        if (get8(src, i) == 10) {
+            line = line + 1;
+            col = 1;
+        } else {
+            col = col + 1;
+        }
+        i = i + 1;
+    }
+    return die_msg(line, col, msg);
 }
 
 fn hash(p: i64) -> i64 {
@@ -208,7 +276,7 @@ fn tok(ctx: i64, i: i64, field: i64) -> i64 {
 fn expect(ctx: i64, kind: i64) -> i64 {
     let i = get32(ctx, 4);
     if (tok(ctx, i, 0) != kind) {
-        die("unexpected token");
+        die(ctx, "unexpected token");
     }
     advance(ctx);
     return 0;
@@ -217,10 +285,33 @@ fn expect(ctx: i64, kind: i64) -> i64 {
 fn add_token(ctx: i64, kind: i64, val: i64, aux: i64) -> i64 {
     let i = get32(ctx, 0);
     let p = get32(ctx, 8);
+    // Track line/column incrementally so diagnostics match stage0.
+    let s = get32(ctx, 44);
+    let from = get32(ctx, 308);
+    let stop = get32(ctx, 52);
+    let line = get32(ctx, 300);
+    let col = get32(ctx, 304);
+    let saw_nl = 0;
+    let from0 = from;
+    while (from < stop) {
+        if (get8(s, from) == 10) {
+            line = line + 1;
+            col = 1;
+            saw_nl = 1;
+        } else {
+            col = col + 1;
+        }
+        from = from + 1;
+    }
+    put32(ctx, 308, stop);
+    put32(ctx, 300, line);
+    put32(ctx, 304, col);
+    let startcol = col - (stop - from0);
+    if (saw_nl == 1) { startcol = 1; }
     put32(p, i * 16, kind);
     put32(p, i * 16 + 4, val);
     put32(p, i * 16 + 8, aux);
-    put32(p, i * 16 + 12, 0);
+    put32(p, i * 16 + 12, line * 100000 + col);
     put32(ctx, 0, i + 1);
     return 0;
 }
@@ -413,7 +504,7 @@ fn lex_one(ctx: i64) -> i64 {
             }
         }
     }
-    if (kind == 0) { die("unknown character"); }
+    if (kind == 0) { die_pos(ctx, get32(ctx, 52), "unknown character"); }
     add_token(ctx, kind, 0, 0);
     if (two == 1) {
         put32(ctx, 52, i + 2);
@@ -443,7 +534,7 @@ fn register_fns(ctx: i64) -> i64 {
             let j = pidx;
             let done = 0;
             while (done == 0) {
-                if (tok(ctx, j, 0) == 0) { die("bad fn declaration"); }
+                if (tok(ctx, j, 0) == 0) { die(ctx, "bad fn declaration"); }
                 if (tok(ctx, j, 0) == 6) { done = 1; } else { j = j + 1; }
             }
             let c = get32(ctx, 28);
@@ -680,7 +771,7 @@ fn parse_call_args(ctx: i64) -> i64 {
             parse_expr(ctx, 1);
             emit8(ctx, 80);
             n = n + 1;
-            if (n > 6) { die("too many arguments"); }
+            if (n > 6) { die(ctx, "too many arguments"); }
             if (tok(ctx, get32(ctx, 4), 0) == 9) { advance(ctx); } else { done = 1; }
         }
     }
@@ -782,7 +873,8 @@ fn parse_primary(ctx: i64) -> i64 {
         return 0;
     }
     if (k == 2) {
-        let name = tok(ctx, get32(ctx, 4), 1);
+        let tidx = get32(ctx, 4);
+        let name = tok(ctx, tidx, 1);
         advance(ctx);
         if (tok(ctx, get32(ctx, 4), 0) == 4) {
             let n = parse_call_args(ctx);
@@ -791,7 +883,7 @@ fn parse_primary(ctx: i64) -> i64 {
             }
             let label = find_fn(ctx, name);
             if (label == 0 - 1) {
-                die("unknown function");
+                die_at(ctx, tidx, "unknown function");
             }
             emit_call(ctx, label);
             put32(ctx, 104, 0);
@@ -799,13 +891,13 @@ fn parse_primary(ctx: i64) -> i64 {
         }
         let slot = local(ctx, name, 0);
         if (slot == 0 - 1) {
-            die("unknown variable");
+            die_at(ctx, tidx, "unknown variable");
         }
         emit_slot(ctx, slot, 0);
         put32(ctx, 104, 0);
         return 0;
     }
-    die("expected expression");
+    die(ctx, "expected expression");
     return 0;
 }
 
@@ -813,7 +905,7 @@ fn parse_block(ctx: i64) -> i64 {
     expect(ctx, 6);
     while (tok(ctx, get32(ctx, 4), 0) != 7) {
         if (tok(ctx, get32(ctx, 4), 0) == 0) {
-            die("expected }");
+            die(ctx, "expected }");
         }
         parse_stmt(ctx);
     }
@@ -870,7 +962,7 @@ fn parse_stmt(ctx: i64) -> i64 {
             expect(ctx, 8);
             let slot = local(ctx, name, 0);
             if (slot == 0 - 1) {
-                die("unknown variable");
+                die(ctx, "unknown variable");
             }
             emit_slot(ctx, slot, 1);
             return 0;
@@ -1016,7 +1108,7 @@ fn parse_stmt(ctx: i64) -> i64 {
         parse_block(ctx);
         return 0;
     }
-    die("expected statement");
+    die(ctx, "expected statement");
     return 0;
 }
 
@@ -1200,7 +1292,7 @@ fn write_elf(ctx: i64) -> i64 {
     let fptr = get64(ctx, 76);
     let fd = open(fptr, 577, 493);
     if (fd < 0) {
-        die("cannot create output file");
+        die(ctx, "cannot create output file");
     }
     write(fd, h, 176);
     write(fd, cp, cl);
@@ -1222,7 +1314,10 @@ fn write_elf(ctx: i64) -> i64 {
 }
 
 fn main() -> i64 {
-    let ctx = alloc(256);
+    let ctx = alloc(512);
+    put32(ctx, 300, 1);
+    put32(ctx, 304, 1);
+    put32(ctx, 308, 0);
     let i = 0;
     while (i < 64) {
         put32(ctx, i * 4, 0);
@@ -1241,7 +1336,7 @@ fn main() -> i64 {
                 i = i + 1;
                 let t = argv(i);
                 if (streq(t, "pe")) {
-                    die("pe target needs stage0");
+                    die(ctx, "pe target needs stage0");
                 }
             } else {
                 infile = a;
@@ -1250,10 +1345,10 @@ fn main() -> i64 {
         i = i + 1;
     }
     if (infile == 0) {
-        die("usage: zvux1 input.zx [-o output]");
+        die(ctx, "usage: zvux1 input.zx [-o output]");
     }
     put64(ctx, 76, out);
-    put32(ctx, 8, alloc(200000));
+    put32(ctx, 8, alloc(240000));   // 15000 tokens; compiler.zx itself is ~12.8k
     put32(ctx, 16, alloc(200000));
     put32(ctx, 24, alloc(100000));
     put32(ctx, 32, alloc(2000));
@@ -1278,7 +1373,7 @@ fn main() -> i64 {
     }
     let fd = open(infile, 0, 0);
     if (fd < 0) {
-        die("cannot open input file");
+        die(ctx, "cannot open input file");
     }
     let src = alloc(200000);
     let n = read(fd, src, 200000);

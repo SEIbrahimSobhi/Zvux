@@ -11,7 +11,7 @@ endif
 
 N ?= 3
 
-.PHONY: all test test-a64 test-wasm test-macos bench bundle inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 inspect-m6 clean
+.PHONY: all test test-a64 test-wasm test-macos fuzz bench bundle inspect inspect-m2 inspect-m3 inspect-m4 inspect-m5 inspect-m6 clean
 
 all: build/zvux0 build/zvux-arm64 build/zvux-wasm build/zvux-macho build/m21_x86_64bit
 
@@ -113,6 +113,14 @@ test-wasm: build/m13_wasm.wasm build/m14_wasm_data.wasm build/m15_wasm_fn.wasm b
 	bash tests/check_wasm.sh build/m18_for.wasm
 	bash tests/check_wasm.sh build/m20_bitwise.wasm
 	bash tests/check_wasm.sh build/m24_struct.wasm
+
+# M26: deterministic differential fuzz (stage0 vs self-host). Requires zvux2,
+# which `make test` builds through the self-host fixed-point check.
+fuzz: build/zvux2
+	bash tests/fuzz.sh $(FUZZ_N) $(FUZZ_SEED)
+
+FUZZ_N ?= 40
+FUZZ_SEED ?= 20261130
 
 bench: build/zvux0
 	bash tests/bench.sh $(N)
